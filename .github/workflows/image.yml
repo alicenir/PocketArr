@@ -57,6 +57,15 @@ jobs:
           docker logs test
           exit 1
 
+      - name: Check that it can draw the picture of posters
+        run: |
+          docker run --rm pocketarr:test node --input-type=module -e "
+            import sharp from 'sharp';
+            import { draw } from './src/adapters/collage.ts';
+            const poster = await sharp({ create: { width: 9, height: 9, channels: 3, background: '#0a0' } }).jpeg().toBuffer();
+            if (!(await draw(['a', 'b'], async () => poster))) process.exit(1);
+          "
+
       # Pull requests stop here. Only main and version tags are published.
       - uses: docker/setup-qemu-action@v4
         if: github.event_name == 'push'

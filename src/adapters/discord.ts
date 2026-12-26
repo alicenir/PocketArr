@@ -7,6 +7,7 @@ import { COMMANDS, type Command, type Engine } from '../core/engine.ts';
 import { rows } from '../core/context.ts';
 import type { Button, Incoming, View } from '../core/types.ts';
 import { languages } from '../lang/index.ts';
+import { collage } from './collage.ts';
 
 const MAX_ROWS = 5;
 const PER_ROW = 5;
@@ -62,7 +63,7 @@ function components(buttons: Button[][]) {
   }
   return layout.map((row) =>
     new ActionRowBuilder<ButtonBuilder>().addComponents(row.map((b) => {
-      const button = new ButtonBuilder().setLabel(cut(b.label, 80));
+      const button = new ButtonBuilder().setLabel(cut(b.number ? `${b.number}. ${b.label}` : b.label, 80));
       return b.url ? button.setStyle(ButtonStyle.Link).setURL(b.url) : button.setStyle(b.tone === 'main' ? ButtonStyle.Primary : b.tone === 'danger' ? ButtonStyle.Danger : ButtonStyle.Secondary).setCustomId(b.action ?? 'none');
     })));
 }
@@ -81,6 +82,12 @@ export function toMessage(view: View) {
     components: components(view.buttons ?? []),
     allowedMentions: { parse: [] },
   };
+}
+
+/** The same, with the picture of posters when there is one. */
+async function withPicture(view: View) {
+  const made = view.posters && (await collage(view.posters));
+  return made ? { ...toMessage({ ...view, photo: 'attachment://posters.jpg' }), files: [{ attachment: made, name: 'posters.jpg' }] } : toMessage(view);
 }
 
 export class Discord {
@@ -103,10 +110,10 @@ export class Discord {
     this.client.on(Events.MessageCreate, (message) => { void this.#guard(() => this.#message(message)); });
     this.client.on(Events.Error, (error) => this.#log(`Discord: ${error.message}`));
     engine.outbox.apps.set('discord', async (to, view) => {
-      if (!to.group) return void (await this.client.users.send(to.personId, toMessage(view)));
+      if (!to.group) return void (await this.client.users.send(to.personId, await withPicture(view)));
       const channel = await this.client.channels.fetch(to.chatId!);
       if (!channel?.isSendable()) throw new Error('cannot write in that channel');
-      await channel.send(toMessage(view));
+      await channel.send(await withPicture(view));
     });
   }
 
@@ -152,7 +159,7 @@ export class Discord {
     await interaction.deferReply(quiet ? { flags: MessageFlags.Ephemeral } : {});
     const words = interaction.options.data.map((o) => String(o.value)).join(' ');
     const reply = await this.#engine.handle({ ...this.#from(interaction, quiet), text: `/${name} ${words}` });
-    await interaction.editReply(toMessage(reply?.view ?? { text: reply?.notice ?? '…' }));
+    await interaction.editReply({ ...await withPicture(reply?.view ?? { text: reply?.notice ?? '…' }), attachments: [] });
   }
 
   async #press(interaction: MessageComponentInteraction, action: string): Promise<void> {
@@ -161,8 +168,8 @@ export class Discord {
     const reply = await this.#engine.handle({ ...this.#from(interaction, quiet), action });
     if (reply?.notice) await interaction.followUp({ content: cut(reply.notice, 2000), flags: MessageFlags.Ephemeral });
     if (!reply?.view) return;
-    if (reply.fresh) await interaction.followUp({ ...toMessage(reply.view), ...(quiet ? { flags: MessageFlags.Ephemeral } : {}) });
-    else await interaction.editReply(toMessage(reply.view));
+    if (reply.fresh) await interaction.followUp({ ...await withPicture(reply.view), ...(quiet ? { flags: MessageFlags.Ephemeral } : {}) });
+    else await interaction.editReply({ ...await withPicture(reply.view), attachments: [] });
   }
 
   /** Plain words, in private messages only. */
@@ -172,6 +179,6 @@ export class Discord {
     const reply = await this.#engine.handle({
       platform: 'discord', personId: message.author.id, chatId: message.channelId, isPrivate: true, name: message.author.displayName, text: message.content,
     });
-    if (reply) await message.channel.send(toMessage(reply.view ?? { text: reply.notice ?? '' }));
+    if (reply) await message.channel.send(await withPicture(reply.view ?? { text: reply.notice ?? '' }));
   }
 }

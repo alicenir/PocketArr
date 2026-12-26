@@ -17,6 +17,8 @@ export interface Button {
   url?: string;
   /** The one thing most people want here, or something that can't be undone. */
   tone?: 'main' | 'danger';
+  /** Its number in the picture of posters. */
+  number?: number;
 }
 
 /** One message, without any app's formatting. */
@@ -29,6 +31,8 @@ export interface View {
   photo?: string | undefined;
   /** The photo is the one already shown, so only the words need to change. */
   samePhoto?: boolean;
+  /** Posters for one numbered picture, instead of `photo`. Apps that can't show it leave it out. */
+  posters?: (string | undefined)[];
   buttons?: Button[][];
 }
 

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { toMessage, slashCommands } from '../src/adapters/discord.ts';
+import sharp from 'sharp';
+import { collage, draw } from '../src/adapters/collage.ts';
 import { Ai } from '../src/core/ai.ts';
 import { smallTalk, understand } from '../src/core/understand.ts';
 import { languages, pickLanguage } from '../src/lang/index.ts';
@@ -127,6 +129,24 @@ describe('plain words in a conversation', () => {
   });
 });
 
+describe('the picture of posters', () => {
+  const red = () => sharp({ create: { width: 500, height: 750, channels: 3, background: '#f00' } }).jpeg().toBuffer();
+
+  it('fits every number of ideas, and survives missing posters', async () => {
+    for (const [n, width, height] of [[1, 264, 384], [4, 1020, 384], [5, 768, 756], [10, 1272, 756]] as const) {
+      const made = await draw(Array.from({ length: n }, (_, i) => (i === 1 ? undefined : `p${i}`)), red);
+      const { format, ...size } = await sharp(made!).metadata();
+      assert.deepEqual([format, size.width, size.height], ['jpeg', width, height]);
+    }
+    assert.ok(await draw(['good', 'bad'], async (url) => (url === 'bad' ? Buffer.from('<html>') : red())));
+  });
+
+  it('is left out when no poster can be loaded', async () => {
+    assert.equal(await draw(['a', undefined], async () => { throw new Error('404'); }), null);
+    assert.equal(await collage(['http://127.0.0.1:1/x.jpg', 'file:///etc/passwd']), null);
+  });
+});
+
 describe('the optional AI', () => {
   let api: Awaited<ReturnType<typeof serve>>;
   let w: World;
@@ -167,6 +187,8 @@ describe('the optional AI', () => {
     answer = () => said({ ...nothing, intent: 'suggest', quality: '4K', ideas: [idea('Dune', 1984), idea('Made Up', 1999), idea("Ocean's Eleven", 2001), idea('Dune', 1984), idea('Severance', 2022, 'series')] });
     await w.admin.send('give me five best heist movies list');
     assert.deepEqual(w.admin.labels(), ['🎬 Dune (1984)', "🎬 Ocean's Eleven (2001)", '📺 Severance (2022)', '✖ Cancel']);
+    assert.equal(w.admin.view!.posters!.length, 3);
+    assert.deepEqual(w.admin.view!.buttons!.flat().map((b) => b.number), [1, 2, 3, undefined]);
     await w.admin.press("Ocean's Eleven");
     assert.match(w.admin.view!.text, /A heist/);
     assert.ok(w.admin.labels().includes('🎞 Ultra-HD 2160p'));

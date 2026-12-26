@@ -1,7 +1,8 @@
-import { Bot, GrammyError, InlineKeyboard, type Context } from 'grammy';
+import { Bot, GrammyError, InlineKeyboard, InputFile, type Context } from 'grammy';
 import type { Engine } from '../core/engine.ts';
-import type { Incoming, Reply, View } from '../core/types.ts';
+import type { Button, Incoming, Reply, View } from '../core/types.ts';
 import { languages } from '../lang/index.ts';
+import { collage } from './collage.ts';
 
 const CAPTION_LIMIT = 1024;
 const TEXT_LIMIT = 4096;
@@ -22,8 +23,17 @@ export function toHtml(view: View, limit: number): string {
   ].filter(Boolean).join('\n\n');
 }
 
+const label = (b: Button) => (b.number ? `${b.number}. ${b.label}` : b.label);
+
+/** What to show above the words, if anything. */
+async function picture(view: View): Promise<string | InputFile | undefined> {
+  if (!view.posters) return view.photo;
+  const made = await collage(view.posters);
+  return made ? new InputFile(made, 'posters.jpg') : undefined;
+}
+
 function keyboard(view: View): InlineKeyboard {
-  return new InlineKeyboard((view.buttons ?? []).map((row) => row.map((b) => (b.url ? { text: b.label, url: b.url } : { text: b.label, callback_data: b.action ?? 'none', ...(b.tone ? { style: b.tone === 'main' ? 'primary' as const : 'danger' as const } : {}) }))));
+  return new InlineKeyboard((view.buttons ?? []).map((row) => row.map((b) => (b.url ? { text: b.label, url: b.url } : { text: label(b), callback_data: b.action ?? 'none', ...(b.tone ? { style: b.tone === 'main' ? 'primary' as const : 'danger' as const } : {}) }))));
 }
 
 const unchanged = (error: unknown) => error instanceof GrammyError && error.description.includes('message is not modified');
@@ -128,12 +138,13 @@ export class Telegram {
     if (!message || fresh) return void (await this.send(chat, view, thread));
     const hasPhoto = 'photo' in message && !!message.photo;
     const more = { parse_mode: 'HTML' as const, reply_markup: keyboard(view) };
+    const photo = await picture(view);
     try {
-      if (hasPhoto && view.photo && !view.samePhoto) {
-        await ctx.editMessageMedia({ type: 'photo', media: view.photo, caption: toHtml(view, CAPTION_LIMIT), parse_mode: 'HTML' }, { reply_markup: keyboard(view) });
-      } else if (hasPhoto && view.photo) {
+      if (hasPhoto && photo && !view.samePhoto) {
+        await ctx.editMessageMedia({ type: 'photo', media: photo, caption: toHtml(view, CAPTION_LIMIT), parse_mode: 'HTML' }, { reply_markup: keyboard(view) });
+      } else if (hasPhoto && photo) {
         await ctx.editMessageCaption({ caption: toHtml(view, CAPTION_LIMIT), ...more });
-      } else if (!hasPhoto && (!view.photo || view.samePhoto)) {
+      } else if (!hasPhoto && (!photo || view.samePhoto)) {
         await ctx.editMessageText(toHtml(view, TEXT_LIMIT), more);
       } else {
         await this.send(chat, view, thread);
@@ -149,9 +160,10 @@ export class Telegram {
 
   async send(chatId: string, view: View, thread?: number): Promise<void> {
     const more = { parse_mode: 'HTML' as const, reply_markup: keyboard(view), ...(thread ? { message_thread_id: thread } : {}) };
-    if (view.photo) {
+    const photo = await picture(view);
+    if (photo) {
       try {
-        await this.bot.api.sendPhoto(chatId, view.photo, { caption: toHtml(view, CAPTION_LIMIT), ...more });
+        await this.bot.api.sendPhoto(chatId, photo, { caption: toHtml(view, CAPTION_LIMIT), ...more });
         return;
       } catch (error) {
         // 400 here means Telegram could not use the poster. Anything else is a real failure.

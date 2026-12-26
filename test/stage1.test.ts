@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, beforeEach, afterEach, describe, it } from 'node:test';
+import sharp from 'sharp';
 import { matchQuality } from '../src/core/cards.ts';
 import { Telegram, toHtml } from '../src/adapters/telegram.ts';
 import { readConfig } from '../src/config.ts';
@@ -343,6 +344,30 @@ describe('Telegram', () => {
     assert.match(long, /…<\/blockquote>\n\n<a href="https:\/\/a\.example\/\?a=1&amp;b=2">IMDb<\/a>$/);
   });
 
+  it('shows ideas as one numbered picture, also when coming back to them', async () => {
+    const real = globalThis.fetch;
+    const poster = await sharp({ create: { width: 200, height: 300, channels: 3, background: '#0a0' } }).jpeg().toBuffer();
+    globalThis.fetch = (async (url: any, init: any) => (String(url).startsWith('https://posters.example/') ? new Response(new Uint8Array(poster)) : real(url, init))) as typeof fetch;
+    try {
+      const item = (key: number, title: string) => ({ kind: 'movie' as const, key, title, year: 2000, overview: '', poster: `https://posters.example/${key}.jpg`, inLibrary: false, available: false, seasons: [], complete: true });
+      const id = w.store.addSession('telegram', '42', { items: [item(1, 'One'), item(2, 'Two')], index: 0, menu: 'list', quality: null, seasons: null, page: 0, adding: false, list: true });
+      const press = (action: string, photo: boolean) => updates.push({ update_id: ++n, callback_query: { id: 'q', from: person, chat_instance: 'c', data: `s:${id}:${action}`, message: { message_id: 1000, date: 1, chat: { id: 42, type: 'private' }, ...(photo ? { photo: [{}] } : {}) } } });
+      const photos = sent('sendPhoto').length;
+      press('list', false);
+      await until(() => sent('sendPhoto').length > photos);
+      const first = String(sent('sendPhoto').at(-1)!.body);
+      assert.match(first, /posters\.jpg/);
+      assert.match(first, /1\. .*One \(2000\).*2\. .*Two \(2000\)/);
+      const edits = sent('editMessageMedia').length;
+      press('go:1', true);
+      await until(() => sent('editMessageMedia').length > edits);
+      assert.equal(sent('editMessageMedia').at(-1)!.body.media.media, 'https://posters.example/2.jpg');
+      press('list', true);
+      await until(() => sent('editMessageMedia').length > edits + 1);
+      assert.match(String(sent('editMessageMedia').at(-1)!.body), /posters\.jpg/);
+    } finally { globalThis.fetch = real; }
+  });
+
   it('keeps the poster after adding, and only changes the words', async () => {
     const press = (data: string) => updates.push({ update_id: ++n, callback_query: { id: 'q', from: person, chat_instance: 'c', data, message: { message_id: 1000, date: 1, chat: { id: 42, type: 'private' }, photo: [{}] } } });
     const buttons = (body: any) => body.reply_markup.inline_keyboard.flat();
@@ -350,6 +375,7 @@ describe('Telegram', () => {
     say('/movie Dune');
     await until(() => sent('sendPhoto').length > cards);
     const words = sent('sendMessage').length;
+    const deleted = sent('deleteMessage').length;
     let body = sent('sendPhoto').at(-1)!.body;
     // Add, pick the first quality, use it once.
     for (const pick of [/Get it/, /1080|HD/i, /once|this time/i]) {
@@ -364,7 +390,7 @@ describe('Telegram', () => {
     assert.match(body.caption, /asked the admin/);
     assert.equal(buttons(body).length, 0);
     assert.equal(sent('sendMessage').length, words);
-    assert.equal(sent('deleteMessage').length, 0);
+    assert.equal(sent('deleteMessage').length, deleted);
   });
 
   it('ignores commands meant for another bot', async () => {

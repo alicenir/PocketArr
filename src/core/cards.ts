@@ -10,6 +10,8 @@ import { sameTitle } from './understand.ts';
 const MAX_RESULTS = 20;
 const SEASONS_PER_PAGE = 12;
 const RESULTS_PER_PAGE = 8;
+/** Ideas fit on one page, together with the picture of their posters. */
+const pageSize = (session: Session) => (session.list ? 10 : RESULTS_PER_PAGE);
 
 export interface Wish {
   item: MediaItem;
@@ -88,19 +90,21 @@ export class Cards {
   }
 
   #listView({ say }: Context, id: string, session: Session, page = 0): View {
-    const pages = Math.ceil(session.items.length / RESULTS_PER_PAGE);
+    const size = pageSize(session);
+    const pages = Math.ceil(session.items.length / size);
     const at = Math.min(Math.max(page, 0), pages - 1);
-    const first = at * RESULTS_PER_PAGE;
+    const first = at * size;
+    const shown = session.items.slice(first, first + size);
     Object.assign(session, { menu: 'list', adding: false });
     const turn: Button[] = [];
     if (at > 0) turn.push({ label: say('previous'), action: `s:${id}:list:${at - 1}` });
     if (at < pages - 1) turn.push({ label: say('next'), action: `s:${id}:list:${at + 1}` });
     return {
       text: session.list ? say('ideas') : say('pickOne', { title: session.query ?? '' }),
-      // Coming back from a card only changes the words, so nothing jumps.
-      ...(session.opened ? { photo: session.items[session.index]!.poster, samePhoto: true } : {}),
+      // Coming back from a card to search results only changes the words, so nothing jumps.
+      ...(session.list ? { posters: shown.map((item) => item.poster) } : session.opened ? { photo: session.items[session.index]!.poster, samePhoto: true } : {}),
       buttons: [
-        ...session.items.slice(first, first + RESULTS_PER_PAGE).map((item, i) => [{ label: `${item.available ? '✅' : item.inLibrary ? '⏳' : item.kind === 'movie' ? '🎬' : '📺'} ${titleOf(item)}`, action: `s:${id}:go:${first + i}` }]),
+        ...shown.map((item, i) => [{ ...(session.list ? { number: i + 1 } : {}), label: `${item.available ? '✅' : item.inLibrary ? '⏳' : item.kind === 'movie' ? '🎬' : '📺'} ${titleOf(item)}`, action: `s:${id}:go:${first + i}` }]),
         ...(turn.length ? [turn] : []),
         [{ label: say('cancel'), action: `s:${id}:x` }],
       ],
@@ -144,7 +148,7 @@ export class Cards {
         return card(false);
       }
       case 'card': return card();
-      case 'list': return show(this.#listView(ctx, id, session, arg ? Number(arg) || 0 : Math.floor(session.index / RESULTS_PER_PAGE)));
+      case 'list': return show(this.#listView(ctx, id, session, arg ? Number(arg) || 0 : Math.floor(session.index / pageSize(session))));
       case 'x':
         this.#store.dropSession(id);
         return text(say('cancelled'));
