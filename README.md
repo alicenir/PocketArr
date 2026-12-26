@@ -2,7 +2,7 @@
 
 Your media server in your pocket. Ask for movies and shows from Radarr and Sonarr in Telegram, Discord or WhatsApp.
 
-**Status: first version.** Tested against pretend servers, not yet with real accounts.
+**Status: first version.** In use with Telegram, Radarr, Sonarr and Seerr. Discord, WhatsApp through Meta and Claude are tested only against pretend servers so far.
 
 - Search with posters, pick seasons and quality, and save your own default quality
 - "Ready to watch" alerts, season by season
@@ -32,9 +32,8 @@ Using Portainer? Follow the [Portainer steps](docs/PORTAINER.md) instead.
    ```
 
 4. Open <http://localhost:8485>, enter the code and choose a password.
-5. Fill in Radarr and Sonarr (or Seerr) and at least one chat app, press **Test** on each, then **Save**.
+5. Follow the quick start. It connects your servers and a chat app with step-by-step instructions, and makes you the admin.
    The [connection guide](docs/CONNECT.md) shows where to get each key and token.
-6. **Status** at the top now shows an admin code. Send it to your bot.
 
 ### The setup page
 

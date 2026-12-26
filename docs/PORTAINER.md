@@ -34,11 +34,10 @@ There are two files. Pick one:
 
 1. Open `http://your-server:8485` with the address of the computer that runs Portainer.
 2. Without `PAGE_PASSWORD`, the page asks for a code: open the PocketArr container in Portainer, then **Logs**.
-3. Fill in Radarr and Sonarr (or Seerr) and a chat app, press **Test** on each, then **Save**.
+3. Follow the quick start. It connects your servers and a chat app with step-by-step instructions, and makes you the admin.
    If Radarr runs on the same server, its address is usually `http://host.docker.internal:7878`.
-4. For WhatsApp by QR code, scan the code under **Status**. Read the
+4. For WhatsApp by QR code, scan the code the page shows. Read the
    [warning about using a spare number](CONNECT.md#whatsapp-option-a-qr-code-suggested-for-home-use) first.
-5. Send the admin code under **Status** to your bot.
 
 **The page has no HTTPS and can change all your keys.** Use it at home only, and don't open port 8485 to the internet.
 

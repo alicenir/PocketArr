@@ -112,7 +112,7 @@ describe('signing in to the page', () => {
 
   it('serves the page with a strict content policy', async () => {
     const p = await setup();
-    for (const path of ['/', '/app.js', '/style.css']) {
+    for (const path of ['/', '/app.js', '/style.css', '/icon.png', '/logo.png']) {
       const got = await p.ask(path);
       assert.equal(got.status, 200);
       assert.match(got.headers.get('content-security-policy')!, /default-src 'none'/);
@@ -194,6 +194,19 @@ describe('settings on the page', () => {
     assert.ok(!wrong.text.includes('nope'));
     assert.deepEqual(p.runtime.saved(), {});
   });
+});
+
+it('has steps for every service, and says why localhost fails', async () => {
+  const p = await setup({}, { password: PASSWORD });
+  await p.signIn();
+  const { groups, hasAdmin } = (await p.ask('/api/state')).body;
+  assert.equal(hasAdmin, false);
+  for (const g of groups) {
+    const lists = g.id === 'whatsapp' ? Object.values(g.fields[0].steps) : g.id === 'language' ? [] : [g.steps];
+    for (const steps of lists as string[][]) assert.ok(steps.length >= 3, g.id);
+  }
+  const { body } = await p.ask('/api/test', { group: 'radarr', values: { RADARR_URL: 'http://localhost:1', RADARR_API_KEY: 'x' } });
+  assert.match(body.text, /means PocketArr itself/);
 });
 
 it('settings from outside win over the page', async () => {

@@ -47,6 +47,8 @@ export class Page {
     web.routes.set('/', file('index.html', 'text/html; charset=utf-8'));
     web.routes.set('/app.js', file('app.js', 'text/javascript; charset=utf-8'));
     web.routes.set('/style.css', file('style.css', 'text/css; charset=utf-8'));
+    web.routes.set('/icon.png', file('icon.png', 'image/png'));
+    web.routes.set('/logo.png', file('logo.png', 'image/png'));
     web.routes.set('/api/state', (r) => (this.#isIn(r) ? json(this.#state()) : json({ enter: this.#hasPassword() ? 'password' : 'code' })));
     web.routes.set('/api/enter', (r) => this.#post(r, (body) => this.#enter(body)));
     web.routes.set('/api/leave', (r) => this.#inside(r, 'POST', () => {
@@ -137,6 +139,7 @@ export class Page {
     const settings = this.#runtime.settings();
     return {
       running: this.#runtime.isRunning,
+      hasAdmin: this.#runtime.store.admins() > 0,
       problems: this.#runtime.problems.map(readable),
       groups: GROUPS.map((group) => ({
         ...group,
@@ -159,7 +162,7 @@ export class Page {
     const services = await Promise.all(used.map(async (group) => {
       const result = await this.#look(group.id, group.fields.map((f) => settings[f.name] ?? '').join('\n'));
       const problem = result.ok && group.section === 'chat' ? this.#runtime.appProblem(group.id as AppName) : null;
-      return { id: group.id, title: group.title, ...result, ...(problem ? { ok: false, text: `The bot isn't answering here yet: ${problem}` } : {}) };
+      return { id: group.id, title: group.title, ...result, ...(problem === 'connecting' ? { ok: false, waiting: true, text: 'Connecting…' } : problem ? { ok: false, text: `The bot isn't answering here yet: ${problem}` } : {}) };
     }));
     return { running: this.#runtime.isRunning, services, adminCode: this.#runtime.adminCode() };
   }

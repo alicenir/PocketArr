@@ -17,12 +17,13 @@ async function getJson(url: string, headers: Record<string, string> = {}): Promi
 }
 
 /** Explains a failure without repeating the address, which can hold a token. */
-function explain(error: unknown, name: string): string {
+function explain(error: unknown, name: string, url: string): string {
   const { message } = error as Error;
   if (/answered 401|answered 403/.test(message)) return `${name} answered, but the key is wrong.`;
   if (/not JSON/.test(message)) return `Something answered, but it isn't ${name}. Check the address.`;
   if (/answered (\d+)/.test(message)) return `${name} answered with error ${/answered (\d+)/.exec(message)![1]}. Check the address.`;
-  return `No answer from ${name}. Check the address, and that it is running.`;
+  if (/^https?:\/\/(localhost|127\.0\.0\.1)\b/i.test(url)) return `No answer from ${name}. In Docker, “localhost” means PocketArr itself. Use host.docker.internal, or the computer's address on your network.`;
+  return `No answer from ${name}. Check the address and the port, and that ${name} is running.`;
 }
 
 const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts) => Promise<Result>> = {
@@ -36,7 +37,7 @@ const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts) => Pr
       const found = await Promise.all(library.kinds().map((kind) => library.qualities(kind)));
       return found.some((q) => q.length) ? { ok: true, text: 'Connected to Seerr.' } : no('Connected, but Seerr has no Radarr or Sonarr set up.');
     } catch (error) {
-      return no(explain(error, 'Seerr'));
+      return no(explain(error, 'Seerr', get('SEERR_URL')));
     }
   },
 
@@ -99,7 +100,7 @@ async function arr(kind: 'movie' | 'series', name: string, get: (name: string) =
     if (!found.folder) return no(`Connected, but ${name} has no root folder yet. Add one in its settings.`);
     return { ok: true, text: `Connected to ${name} ${found.version}. Saves in ${found.folder}.` };
   } catch (error) {
-    return no(explain(error, name));
+    return no(explain(error, name, get(`${prefix}_URL`)));
   }
 }
 

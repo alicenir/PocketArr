@@ -24,14 +24,14 @@ You can connect one app, two, or all three.
 
 First install PocketArr as described in the [README](../README.md).
 
-Tokens and keys go on PocketArr's **setup page**, <http://localhost:8485>. Press **Test**, then **Save**.
+Tokens and keys go on PocketArr's **setup page**, <http://localhost:8485>. Press **Test and save**.
 **Treat each one like a password:** never post it in a chat, a screenshot or on GitHub.
 
 ## Becoming the admin
 
 Connect at least one app below, then:
 
-1. On the setup page, **Status** shows a code of 8 characters. It is also in PocketArr's log.
+1. On the setup page, **Overview** shows a code of 8 characters. It is also in PocketArr's log.
 2. Send that code to your bot in a private chat (in Discord: `/join` and the code).
 
 The code works once. If it is too old, restart PocketArr and it makes a new one.
@@ -43,7 +43,7 @@ The code works once. If it is too old, restart PocketArr and it makes a new one.
 3. Send a **name**. This is what people see, for example `Our Movies`.
 4. Send a **username**. It must be unique and end in `bot`, for example `cohen_movies_bot`.
 5. BotFather replies with a **token**. It looks like `4839574812:AAFD39kkdpWt3ywyRZergyOLMaJhac60qc`.
-6. On the setup page, paste it under **Telegram**. Press **Test**, then **Save**.
+6. On the setup page, paste it under **Telegram**. Press **Test and save**.
 7. Press **Open the bot** next to the test result, then **Start** in Telegram. It should ask for a code.
 
 **To use it in a group:** open the group, choose **Add members** and pick your bot. Leave BotFather's *privacy mode* on:
@@ -67,7 +67,7 @@ You need a Discord server where you have the **Manage Server** permission. Creat
    - In the **Permissions** menu that appears, add **Send Messages** and **Embed Links**.
    - Save the changes.
 6. Copy the **Install Link**, open it in your browser, choose **Add to server**, pick your server and approve.
-7. On the setup page, paste the token under **Discord**. Press **Test**, then **Save**.
+7. On the setup page, paste the token under **Discord**. Press **Test and save**.
 8. In your server, type `/`. PocketArr's commands should be in the list.
 
 ## WhatsApp, option A: QR code (suggested for home use)
@@ -107,10 +107,10 @@ In Portainer, use the WhatsApp file from the [Portainer steps](PORTAINER.md) and
    docker compose up -d
    ```
 
-4. Open the setup page. **Status** shows a QR code. If it says the last code ran out, press **Get a new QR code**.
+4. Open the setup page. **Overview** shows a QR code. If it says the last code ran out, press **Get a new QR code**.
 5. On the spare phone, open WhatsApp and find **Linked devices** (Android: three-dot menu; iPhone: Settings).
    Tap **Link a device** and scan the code.
-6. After a moment, Status says that the phone is connected. From your own phone, send your admin code to the spare number.
+6. After a moment, the page says that the phone is connected. From your own phone, send your admin code to the spare number.
    It should answer.
 
 The bot stays silent to people without a code, so friends who write to that number by mistake don't get a robot.
@@ -139,7 +139,7 @@ This follows WhatsApp's rules, but takes more work. Pick it if a ban would be a 
 6. In the App Dashboard, open **App settings**, then **Basic**, and copy the **App secret**. PocketArr uses it to check that
    messages really come from Meta.
 7. On the setup page, open **WhatsApp** and choose **Meta's official service**. Fill in the phone number ID, access token and
-   app secret, and make up a long random text for the verify token. Press **Test**, then **Save**.
+   app secret, and make up a long random text for the verify token. Press **Test and save**.
 8. PocketArr listens for Meta on port 8484 of this computer only, so point your HTTPS address (a reverse proxy or tunnel)
    at `http://localhost:8484`. Only the path `/webhooks/whatsapp` has to be public. Never do this for port 8485, the setup page.
 9. In the app's WhatsApp **Configuration** page, set the webhook address to
@@ -176,7 +176,7 @@ On WhatsApp, leave out the slash.
 ## Optional: smarter understanding
 
 PocketArr understands sentences such as *season 2 of Severance in 4K* by itself. With an Anthropic API key it can also handle
-descriptions, such as *the one where he is stuck on Mars*. Put a key from the [Claude Console](https://platform.claude.com) on the setup page, under **Claude**.
+descriptions, such as *the one where he is stuck on Mars*. Put a key from the [Claude Console](https://platform.claude.com) on the setup page, under **Extras**.
 
 - Anthropic charges for this. Claude is only asked when the message isn't simply a title, at most 100 times a day per person.
 - Only the text of the message is sent, never the person's name or number.
@@ -250,7 +250,7 @@ Change it with `/language`.
 
 | What you see | What to try |
 |---|---|
-| The bot never answers | Open the setup page. Status shows which app or server isn't connected |
+| The bot never answers | Open the setup page. **Overview** shows which app or server isn't connected |
 | Any app: "The media server isn't answering" | Check the Radarr, Sonarr or Seerr address and key. The log says which one fails when PocketArr starts |
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |
