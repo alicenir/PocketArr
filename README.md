@@ -92,3 +92,7 @@ npm run typecheck
 - `src/runtime.ts`: starts the bot, and starts it again when settings change
 
 See the [plan](PLAN.md) for decisions and what is left.
+
+## License
+
+[MIT](LICENSE). Use, change and share it freely, as long as you keep the license text.

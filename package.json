@@ -2,6 +2,7 @@
   "name": "pocketarr",
   "version": "0.1.0",
   "description": "Ask for movies and shows from Radarr and Sonarr in Telegram, Discord or WhatsApp",
+  "license": "MIT",
   "private": true,
   "type": "module",
   "engines": {
