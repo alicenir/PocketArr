@@ -61,7 +61,7 @@ export const GROUPS: Group[] = [
     fields: [{ name: 'DEFAULT_LANGUAGE', label: 'Language', options: Object.entries(languages).map(([code, l]) => [code, l.languageName]) }],
   },
   {
-    id: 'ai', title: 'Claude', section: 'more', canTest: true, help: 'Optional and paid. Understands descriptions such as “the one where he is stuck on Mars”. Only the text of the message is sent.', steps: STEPS.ai!,
+    id: 'ai', title: 'Claude', section: 'more', canTest: true, help: 'Optional and paid. Understands descriptions such as “the one where he is stuck on Mars”, and suggests titles, such as “five great mafia movies”. Only the text of the message is sent.', steps: STEPS.ai!,
     fields: [
       { name: 'ANTHROPIC_API_KEY', label: 'API key', secret: true },
       { name: 'AI_MODEL', label: 'Model', placeholder: 'claude-opus-5-6', hint: 'Claude Opus 5.6 keeps data for 30 days.' },

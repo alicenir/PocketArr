@@ -37,11 +37,15 @@ export const es: Strings = {
   linkCode: 'Envíame este código en tu otra aplicación antes de 15 minutos:\n\n{code}',
 
   help: 'Qué puedes enviarme:\n\n{movie} Dune - buscar una película\n{series} Severance - buscar una serie\nO escribe simplemente: temporada 2 de Severance en 4K\n{requests} - lo que has pedido\n{quality} - tu calidad predeterminada\n{queue} - qué se está descargando\n{link} - el mismo perfil en otra aplicación\n{language} - cambiar el idioma',
+  helpIdeas: "\n\n¿Quieres ideas? Escribe por ejemplo: cinco grandes películas de mafia",
   helpMod: '\n\n{pending} - peticiones por aprobar',
   helpAdmin: '\n\nPara administradores:\n{invite} Dana - invitar a alguien\n{people} - cambiar roles o quitar a alguien\n{qualities} - qué calidades se pueden elegir\n{settings} - aprobación y límites semanales',
 
   whatTitle: '¿Qué título? Por ejemplo: {example}',
   nothingFound: 'No encontré nada para "{title}".',
+  ideas: "Algunas ideas. Toca una para ver más:",
+  noIdeas: "No encontré títulos para eso. Prueba a decirlo de otra manera.",
+  backToList: "📋 Volver a la lista",
   resultCount: 'Resultado {n} de {total}',
   minutes: '{n} min',
   movie: 'Película',

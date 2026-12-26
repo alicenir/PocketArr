@@ -18,6 +18,7 @@ Status: all five steps below are built and tested against pretend servers. Not y
 
 - Approval for members is on at first, with limits of 10 movies and 5 shows per member in 7 days.
 - Plain sentences are read by fixed rules. Claude is optional and only asked when those words aren't a title.
+- Claude can also suggest titles. Every idea is looked up first, so only titles that can be added are shown.
 - Languages: English, Hebrew, Arabic, Russian, Spanish.
 
 ### Build order

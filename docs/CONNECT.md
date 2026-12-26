@@ -176,7 +176,7 @@ On WhatsApp, leave out the slash.
 ## Optional: smarter understanding
 
 PocketArr understands sentences such as *season 2 of Severance in 4K* by itself. With an Anthropic API key it can also handle
-descriptions, such as *the one where he is stuck on Mars*. Put a key from the [Claude Console](https://platform.claude.com) on the setup page, under **Extras**.
+descriptions, such as *the one where he is stuck on Mars*, and suggest titles for messages such as *five great mafia movies* or *something like Breaking Bad*. Put a key from the [Claude Console](https://platform.claude.com) on the setup page, under **Extras**.
 
 - Anthropic charges for this. Claude is only asked when the message isn't simply a title, at most 100 times a day per person.
 - Only the text of the message is sent, never the person's name or number.

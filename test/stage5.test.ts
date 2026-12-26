@@ -162,6 +162,44 @@ describe('the optional AI', () => {
     }
   });
 
+  it('suggests titles it can really add, and keeps the list open', async () => {
+    const idea = (title: string, year: number, kind = 'movie') => ({ title, year, kind });
+    answer = () => said({ ...nothing, intent: 'suggest', quality: '4K', ideas: [idea('Dune', 1984), idea('Made Up', 1999), idea("Ocean's Eleven", 2001), idea('Dune', 1984), idea('Severance', 2022, 'series')] });
+    await w.admin.send('give me five best heist movies list');
+    assert.deepEqual(w.admin.labels(), ['🎬 Dune (1984)', "🎬 Ocean's Eleven (2001)", '📺 Severance (2022)', '✖ Cancel']);
+    await w.admin.press("Ocean's Eleven");
+    assert.match(w.admin.view!.text, /A heist/);
+    const add = w.admin.actionOf('Add in Ultra-HD 2160p');
+    await w.admin.act(add);
+    assert.match(w.admin.view!.text, /was added/);
+    assert.ok(w.admin.view!.photo);
+    assert.deepEqual(w.radarr.state.movies.map((m: any) => [m.title, m.qualityProfileId]), [["Ocean's Eleven", 2]]);
+    const back = w.admin.actionOf('Back to the list');
+    await w.admin.act(add);
+    assert.equal(w.radarr.state.movies.length, 1);
+    await w.admin.act(back);
+    assert.ok(w.admin.labels().includes("⏳ Ocean's Eleven (2001)"));
+    await w.admin.press('Dune (1984)');
+    await w.admin.press('Back to the list');
+    await w.admin.press('Severance');
+    await w.admin.press('Add in WEB-2160p');
+    assert.equal(w.sonarr.state.series.length, 1);
+  });
+
+  it('keeps approval for suggestions, and says so when no idea exists', async () => {
+    const dana = await w.join('Dana');
+    answer = () => said({ ...nothing, intent: 'suggest', ideas: [{ title: 'Dune', year: 2021, kind: 'movie' }] });
+    await dana.send('something with sand');
+    await dana.press('Dune');
+    await dana.press('Add');
+    if (dana.labels().some((l) => l.includes('HD-1080p'))) { await dana.press('HD-1080p'); await dana.press('Only this time'); }
+    assert.match(dana.view!.text, /asked the admin/);
+    assert.equal(w.radarr.state.movies.length, 0);
+    answer = () => said({ ...nothing, intent: 'suggest', ideas: [{ title: 'Made Up', year: 1999, kind: 'movie' }] });
+    assert.match(await dana.send('something else'), /couldn't find titles/);
+    assert.match(await dana.send('/help'), /Want ideas/);
+  });
+
   it('can never do more than search', async () => {
     answer = () => said({ ...nothing, intent: 'people' });
     assert.match(await w.admin.send('get me the movie Dune'), /Spice/);

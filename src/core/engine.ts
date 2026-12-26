@@ -168,6 +168,7 @@ export class Engine {
 
     const smart = await this.#ai?.understand(ctx.user.id, words);
     if (smart && 'talk' in smart) return this.#command(ctx, smart.talk, '');
+    if (smart && 'ideas' in smart) return (await cards.suggest(ctx, smart.ideas, smart.quality)) ?? text(ctx.say('noIdeas'));
     for (const meaning of smart ? [smart, understand(words)] : [understand(words)]) {
       const items = await cards.find(ctx, meaning.kind, meaning.title);
       if (items.length) return cards.show(ctx, meaning.title, items, meaning);
@@ -225,7 +226,7 @@ export class Engine {
 
   #helpText({ from, user, say }: Context): string {
     const names = Object.fromEntries((Object.keys(COMMANDS) as Command[]).map((c) => [c, typed(from, c)]));
-    return say('help', names) + (atLeast(user, 'mod') ? say('helpMod', names) : '') + (atLeast(user, 'admin') ? say('helpAdmin', names) : '');
+    return say('help', names) + (this.#ai ? say('helpIdeas') : '') + (atLeast(user, 'mod') ? say('helpMod', names) : '') + (atLeast(user, 'admin') ? say('helpAdmin', names) : '');
   }
 
   /** Checks for new arrivals now and then until `stop` is called. */

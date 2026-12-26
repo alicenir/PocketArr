@@ -37,11 +37,15 @@ export const ar: Strings = {
   linkCode: 'أرسل لي هذا الرمز في تطبيقك الآخر خلال 15 دقيقة:\n\n{code}',
 
   help: 'ما يمكنك إرساله لي:\n\n{movie} Dune - البحث عن فيلم\n{series} Severance - البحث عن مسلسل\nأو اكتب ببساطة: الموسم 2 من Severance بجودة 4K\n{requests} - ما طلبته\n{quality} - جودتك الافتراضية\n{queue} - ما يتم تنزيله الآن\n{link} - استخدام الملف نفسه في تطبيق آخر\n{language} - تغيير اللغة',
+  helpIdeas: "\n\nتريد أفكارا؟ اكتب مثلا: خمسة أفلام رائعة عن المافيا",
   helpMod: '\n\n{pending} - طلبات تنتظر الموافقة',
   helpAdmin: '\n\nللمديرين:\n{invite} Dana - دعوة شخص\n{people} - تغيير الأدوار أو إزالة شخص\n{qualities} - الجودات المتاحة للاختيار\n{settings} - الموافقة والحدود الأسبوعية',
 
   whatTitle: 'أي عنوان؟ مثلا: {example}',
   nothingFound: 'لم أجد شيئا عن "{title}".',
+  ideas: "بعض الأفكار. اضغط على واحدة لرؤية المزيد:",
+  noIdeas: "لم أجد عناوين مناسبة. جرّب صياغة أخرى.",
+  backToList: "📋 العودة إلى القائمة",
   resultCount: 'النتيجة {n} من {total}',
   minutes: '{n} د',
   movie: 'فيلم',

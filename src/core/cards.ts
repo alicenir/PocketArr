@@ -1,9 +1,11 @@
+import type { Idea } from './ai.ts';
 import type { Kind, Library, MediaItem, Quality } from '../library/types.ts';
 import { atLeast, onPoster, rows, text, typed, type Context } from './context.ts';
 import type { Qualities } from './quality.ts';
 import type { Requests } from './requests.ts';
 import type { Store } from './store.ts';
 import type { Button, Reply, Session, View } from './types.ts';
+import { sameTitle } from './understand.ts';
 
 const MAX_RESULTS = 20;
 const SEASONS_PER_PAGE = 12;
@@ -65,12 +67,44 @@ export class Cards {
     return { view: await this.#card(ctx, id, session) };
   }
 
+  /** Looks up every idea, so that only titles that can really be added are shown. null when there are none. */
+  async suggest(ctx: Context, ideas: Idea[], named: string | null): Promise<Reply | null> {
+    const kinds = this.#library.kinds();
+    const looked = await Promise.allSettled(ideas.filter((i) => kinds.includes(i.kind)).map(async (idea) => {
+      const list = await this.#library.search(idea.kind, idea.title, ctx.lang);
+      // Titles may come back translated, so the year decides then.
+      return list.find((x) => sameTitle(x.title, idea.title) && (!idea.year || Math.abs((x.year ?? 0) - idea.year) <= 1)) ?? list.find((x) => idea.year && x.year === idea.year);
+    }));
+    const found = new Map<string, MediaItem>();
+    for (const one of looked) if (one.status === 'fulfilled' && one.value) found.set(`${one.value.kind}:${one.value.key}`, one.value);
+    if (!found.size) {
+      const failed = looked.find((one) => one.status === 'rejected');
+      if (failed) throw failed.reason;
+      return null;
+    }
+    const session: Session = { items: [...found.values()], index: 0, menu: 'list', quality: null, seasons: null, page: 0, adding: false, list: true, named };
+    return { view: this.#listView(ctx, this.#store.addSession(ctx.from.platform, ctx.from.personId, session), session) };
+  }
+
+  #listView({ say }: Context, id: string, session: Session): View {
+    session.menu = 'list';
+    session.adding = false;
+    return {
+      text: say('ideas'),
+      buttons: [
+        ...session.items.map((item, i) => [{ label: `${item.available ? '✅' : item.inLibrary ? '⏳' : item.kind === 'movie' ? '🎬' : '📺'} ${titleOf(item)}`, action: `s:${id}:go:${i}` }]),
+        [{ label: say('cancel'), action: `s:${id}:x` }],
+      ],
+    };
+  }
+
   /** Goes to a result and fills in what the search left out. */
-  async #open({ lang }: Context, session: Session, index: number): Promise<void> {
+  async #open({ lang, user }: Context, session: Session, index: number): Promise<void> {
     const item = session.items[index]!;
     if (!item.complete) session.items[index] = (await this.#library.get(item.kind, item.key, lang)) ?? { ...item, complete: true };
     const opened = session.items[index]!;
     Object.assign(session, { index, menu: 'card', quality: null, seasons: opened.kind === 'series' && opened.inLibrary ? [] : null, page: 0, adding: false });
+    if (session.named) session.quality = matchQuality(await this.#qualities.allowed(user, opened.kind), session.named);
   }
 
   async action(ctx: Context, [id = '', verb = '', arg = '']: string[]): Promise<Reply> {
@@ -99,6 +133,7 @@ export class Cards {
         return card(false);
       }
       case 'card': return card();
+      case 'list': return session.list ? show(this.#listView(ctx, id, session)) : card();
       case 'x':
         this.#store.dropSession(id);
         return text(say('cancelled'));
@@ -178,8 +213,17 @@ export class Cards {
       return { view };
     }
     const reply = await this.#requests.submit(ctx, { item, quality, seasons: item.kind === 'series' ? session.seasons : null });
-    if (reply.view) this.#store.dropSession(id);
-    return onPoster(reply, item.poster);
+    if (!reply.view) return reply;
+    if (!session.list) {
+      this.#store.dropSession(id);
+      return onPoster(reply, item.poster);
+    }
+    // The list shows what has been added. It isn't worth an error if that can't be looked up.
+    session.items[session.index] = (await this.#library.get(item.kind, item.key, ctx.lang).catch(() => null)) ?? item;
+    session.menu = 'card';
+    session.adding = false;
+    this.#store.saveSession(id, session);
+    return onPoster({ view: { ...reply.view, buttons: [[{ label: ctx.say('backToList'), action: `s:${id}:list` }]] } }, item.poster);
   }
 
   async #qualityMenu({ user, say }: Context, id: string, session: Session): Promise<View> {
@@ -262,7 +306,7 @@ export class Cards {
     if (item.tmdbId) links.push({ label: 'TMDB', url: `https://www.themoviedb.org/${item.kind === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` });
     if (item.imdbId) links.push({ label: 'IMDb', url: `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/` });
     if (links.length) buttons.push(links);
-    buttons.push([act(say('cancel'), 'x')]);
+    buttons.push([act(say(session.list ? 'backToList' : 'cancel'), session.list ? 'list' : 'x')]);
 
     return { title: titleOf(item), text: [facts, state, item.overview].filter(Boolean).join('\n\n'), photo: item.poster, buttons };
   }

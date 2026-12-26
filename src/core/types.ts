@@ -52,13 +52,17 @@ export interface Reply {
 export interface Session {
   items: MediaItem[];
   index: number;
-  menu: 'card' | 'quality' | 'keep' | 'seasons' | 'remove';
+  menu: 'list' | 'card' | 'quality' | 'keep' | 'seasons' | 'remove';
   quality: { id: number; name: string } | null;
   /** null means all seasons. */
   seasons: number[] | null;
   page: number;
   /** Quality was asked because Add was pressed, so carry on adding afterwards. */
   adding: boolean;
+  /** A list of ideas to pick from. It stays open after adding one. */
+  list?: boolean;
+  /** The quality they named for the whole list. */
+  named?: string | null;
 }
 
 export type { Kind };
