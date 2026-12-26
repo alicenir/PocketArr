@@ -1,0 +1,9 @@
+.git
+.claude
+.env
+data
+node_modules
+test
+docs
+*.md
+.github

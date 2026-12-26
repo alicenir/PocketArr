@@ -1,0 +1,68 @@
+export type Kind = 'movie' | 'series';
+
+export interface Season {
+  number: number;
+  /** Already asked for, so it can't be picked again. */
+  wanted: boolean;
+  /** Has aired episodes. True when the server can't tell. */
+  aired: boolean;
+  /** Every episode aired so far is there. */
+  available: boolean;
+}
+
+export interface MediaItem {
+  kind: Kind;
+  /** The id the library uses: TMDB for movies, TVDB (Sonarr) or TMDB (Seerr) for series. */
+  key: number;
+  title: string;
+  year?: number | undefined;
+  runtime?: number | undefined;
+  overview: string;
+  poster?: string | undefined;
+  tmdbId?: number | undefined;
+  imdbId?: string | undefined;
+  inLibrary: boolean;
+  available: boolean;
+  seasons: Season[];
+  /** False when `get` would tell more, such as seasons or what is downloaded. */
+  complete: boolean;
+}
+
+export interface Quality {
+  id: number;
+  name: string;
+}
+
+export interface QueueItem {
+  title: string;
+  percent: number;
+  timeLeft?: string | undefined;
+  status: string;
+}
+
+export interface AddOptions {
+  kind: Kind;
+  key: number;
+  qualityId: number;
+  /** null means the whole show. Ignored for movies. */
+  seasons: number[] | null;
+}
+
+export interface Library {
+  kinds(): Kind[];
+  search(kind: Kind, term: string, lang: string): Promise<MediaItem[]>;
+  /** null when the title no longer exists anywhere. Throws when the server can't be reached. */
+  get(kind: Kind, key: number, lang: string): Promise<MediaItem | null>;
+  qualities(kind: Kind): Promise<Quality[]>;
+  add(options: AddOptions): Promise<void>;
+  remove(kind: Kind, key: number): Promise<void>;
+  queue(): Promise<QueueItem[] | null>;
+}
+
+export class LibraryError extends Error {
+  readonly reason: 'unreachable' | 'refused';
+  constructor(reason: 'unreachable' | 'refused', message: string) {
+    super(message);
+    this.reason = reason;
+  }
+}

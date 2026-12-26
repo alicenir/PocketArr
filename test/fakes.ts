@@ -1,0 +1,152 @@
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { Engine, type EngineOptions } from '../src/core/engine.ts';
+import { Store } from '../src/core/store.ts';
+import type { Incoming, Platform, Reply, View } from '../src/core/types.ts';
+import { ArrLibrary } from '../src/library/arr.ts';
+import type { Library } from '../src/library/types.ts';
+
+export interface Call { method: string; path: string; query: URLSearchParams; body: any; headers: IncomingMessage['headers'] }
+
+export async function serve(answer: (call: Call) => unknown): Promise<{ url: string; calls: Call[]; close: () => Promise<void> }> {
+  const calls: Call[] = [];
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const chunks: Buffer[] = [];
+    req.on('data', (c: Buffer) => chunks.push(c));
+    req.on('end', () => {
+      const url = new URL(req.url!, 'http://x');
+      const raw = Buffer.concat(chunks).toString();
+      const json = req.headers['content-type']?.includes('json');
+      const call: Call = { method: req.method!, path: url.pathname, query: url.searchParams, body: json && raw ? JSON.parse(raw) : raw, headers: req.headers };
+      calls.push(call);
+      let status = 200;
+      let result: unknown;
+      try { result = answer(call); } catch (error) { status = Number((error as Error).message) || 500; result = { error: 'fake failure' }; }
+      if (result === undefined && status === 200) { status = 404; result = { error: 'not found' }; }
+      res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(result));
+    });
+  });
+  await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+  return {
+    url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    calls,
+    close: () => new Promise((done) => { server.closeAllConnections(); server.close(() => done()); }),
+  };
+}
+
+const poster = (n: number) => `https://image.example/${n}.jpg`;
+
+/** Radarr with a few movies. Behaves like the real one for the calls we make. */
+export async function fakeRadarr() {
+  const known = [
+    { title: 'Dune', year: 2021, tmdbId: 438631, imdbId: 'tt1160419', runtime: 155, overview: 'Spice & <sand>.', remotePoster: poster(1), titleSlug: 'dune' },
+    { title: 'Dune', year: 1984, tmdbId: 841, runtime: 137, overview: 'The older one.', remotePoster: poster(2), titleSlug: 'dune-1984' },
+    { title: "Ocean's Eleven", year: 2001, tmdbId: 161, runtime: 116, overview: 'A heist.', remotePoster: poster(3), titleSlug: 'oceans-eleven' },
+  ];
+  const state = { movies: [] as any[], profiles: [{ id: 1, name: 'HD-1080p' }, { id: 2, name: 'Ultra-HD 2160p' }, { id: 3, name: 'HD-720p' }], down: false };
+  const server = await serve(({ method, path, query, body, headers }) => {
+    if (state.down) throw new Error('503');
+    if (headers['x-api-key'] !== 'rkey') throw new Error('401');
+    const p = path.replace('/api/v3', '');
+    if (p === '/movie/lookup') {
+      const term = query.get('term')!.toLowerCase();
+      return known.filter((m) => (term.startsWith('tmdb:') ? m.tmdbId === Number(term.slice(5)) : m.title.toLowerCase().includes(term)))
+        .map((m) => ({ ...m, id: state.movies.find((x) => x.tmdbId === m.tmdbId)?.id ?? 0 }));
+    }
+    if (p === '/movie' && method === 'GET') return state.movies.filter((m) => m.tmdbId === Number(query.get('tmdbId')));
+    if (p === '/movie' && method === 'POST') {
+      if (state.movies.some((m) => m.tmdbId === body.tmdbId)) throw new Error('400');
+      const movie = { ...body, id: state.movies.length + 1, hasFile: false };
+      state.movies.push(movie);
+      return movie;
+    }
+    if (p.startsWith('/movie/') && method === 'DELETE') { state.movies = state.movies.filter((m) => m.id !== Number(p.slice(7))); return {}; }
+    if (p === '/qualityprofile') return state.profiles;
+    if (p === '/rootfolder') return [{ id: 1, path: '/movies' }];
+    if (p === '/queue') return { records: [{ title: 'x', size: 100, sizeleft: 25, timeleft: '00:10:00', status: 'downloading', movie: { title: 'Dune' } }] };
+    if (p === '/command') return {};
+    return undefined;
+  });
+  return { ...server, state };
+}
+
+/** Sonarr with one long show and one short one. */
+export async function fakeSonarr() {
+  const make = (title: string, tvdbId: number, seasons: number) => ({
+    title, year: 2022, tvdbId, tmdbId: tvdbId + 1, runtime: 50, overview: `${title} overview`, remotePoster: poster(tvdbId),
+    seasons: Array.from({ length: seasons + 1 }, (_, n) => ({ seasonNumber: n, monitored: true })),
+  });
+  const known = [make('Severance', 371980, 2), make('Long Show', 500, 30)];
+  const state = { series: [] as any[], profiles: [{ id: 5, name: 'WEB-1080p' }, { id: 6, name: 'WEB-2160p' }] };
+  const server = await serve(({ method, path, query, body, headers }) => {
+    if (headers['x-api-key'] !== 'skey') throw new Error('401');
+    const p = path.replace('/api/v3', '');
+    if (p === '/series/lookup') {
+      const term = query.get('term')!.toLowerCase();
+      return known.filter((m) => (term.startsWith('tvdb:') ? m.tvdbId === Number(term.slice(5)) : m.title.toLowerCase().includes(term)))
+        .map((m) => ({ ...m, id: state.series.find((x) => x.tvdbId === m.tvdbId)?.id }));
+    }
+    if (p === '/series' && method === 'GET') return state.series.filter((m) => m.tvdbId === Number(query.get('tvdbId')));
+    if (p === '/series' && method === 'POST') { const s = { ...body, id: state.series.length + 1 }; state.series.push(s); return s; }
+    if (p.startsWith('/series/') && method === 'PUT') { state.series = state.series.map((s) => (s.id === Number(p.slice(8)) ? body : s)); return body; }
+    if (p === '/qualityprofile') return state.profiles;
+    if (p === '/rootfolder') return [{ id: 1, path: '/tv' }];
+    if (p === '/languageprofile') return undefined;
+    if (p === '/queue') return { records: [] };
+    if (p === '/command') return {};
+    return undefined;
+  });
+  return { ...server, state };
+}
+
+/** One person in one app, pressing buttons by their label. */
+export class Person {
+  view: View | undefined;
+  reply: Reply | null = null;
+  readonly #engine: Engine;
+  readonly from: Incoming;
+
+  constructor(engine: Engine, personId: string, platform: Platform = 'telegram', extra: Partial<Incoming> = {}) {
+    this.#engine = engine;
+    this.from = { platform, personId, chatId: `chat-${personId}`, isPrivate: true, name: `App name ${personId}`, ...extra };
+  }
+
+  async #take(reply: Reply | null) {
+    this.reply = reply;
+    if (reply?.view) this.view = reply.view;
+    return reply;
+  }
+  async send(text: string, extra: Partial<Incoming> = {}): Promise<string> {
+    await this.#take(await this.#engine.handle({ ...this.from, ...extra, text }));
+    return this.reply?.view?.text ?? this.reply?.notice ?? '';
+  }
+  labels(): string[] { return (this.view?.buttons ?? []).flat().map((b) => b.label); }
+  actionOf(label: string): string {
+    const button = (this.view?.buttons ?? []).flat().find((b) => b.label.includes(label));
+    if (!button?.action) throw new Error(`No button "${label}" in: ${this.labels().join(' | ')}`);
+    return button.action;
+  }
+  async act(action: string, extra: Partial<Incoming> = {}): Promise<string> {
+    await this.#take(await this.#engine.handle({ ...this.from, ...extra, action }));
+    return this.reply?.notice ?? this.reply?.view?.text ?? '';
+  }
+  press(label: string): Promise<string> { return this.act(this.actionOf(label)); }
+}
+
+export async function world(options: { library?: Library; engine?: EngineOptions } = {}) {
+  const radarr = await fakeRadarr();
+  const sonarr = await fakeSonarr();
+  const store = new Store(':memory:');
+  const logs: string[] = [];
+  const library = options.library ?? new ArrLibrary({ url: radarr.url, apiKey: 'rkey' }, { url: `${sonarr.url}/`, apiKey: 'skey' });
+  const engine = new Engine(store, library, { log: (m) => logs.push(m), ...options.engine });
+  const admin = new Person(engine, 'admin');
+  await admin.send(engine.adminCode()!);
+  const join = async (name: string, role = '', platform: Platform = 'telegram') => {
+    const text = await admin.send(`/invite ${name} ${role}`);
+    const person = new Person(engine, name, platform);
+    await person.send(/Code: (\w+)/.exec(text)![1]!);
+    return person;
+  };
+  return { radarr, sonarr, store, engine, admin, join, logs, close: async () => { store.close(); await Promise.all([radarr.close(), sonarr.close()]); } };
+}

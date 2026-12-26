@@ -1,0 +1,278 @@
+import type { Kind, Library, MediaItem, Quality } from '../library/types.ts';
+import { atLeast, rows, text, typed, type Context } from './context.ts';
+import type { Qualities } from './quality.ts';
+import type { Requests } from './requests.ts';
+import type { Store } from './store.ts';
+import type { Button, Reply, Session, View } from './types.ts';
+
+const MAX_RESULTS = 20;
+const SEASONS_PER_PAGE = 12;
+
+export interface Wish {
+  item: MediaItem;
+  quality: Quality;
+  seasons: number[] | null;
+}
+
+export interface SearchHints {
+  quality?: string | null;
+  seasons?: number[];
+}
+
+export const titleOf = (item: Pick<MediaItem, 'title' | 'year'>): string =>
+  item.year && !item.title.includes(String(item.year)) ? `${item.title} (${item.year})` : item.title;
+
+/** Cards with a poster and buttons: browse, pick quality and seasons, add. */
+export class Cards {
+  readonly #store: Store;
+  readonly #library: Library;
+  readonly #qualities: Qualities;
+  readonly #requests: Requests;
+
+  constructor(store: Store, library: Library, qualities: Qualities, requests: Requests) {
+    this.#store = store;
+    this.#library = library;
+    this.#qualities = qualities;
+    this.#requests = requests;
+  }
+
+  async search(ctx: Context, kind: Kind | null, title: string): Promise<Reply> {
+    if (!title) return text(ctx.say('whatTitle', { example: typed(ctx.from, kind === 'series' ? 'series Severance' : 'movie Dune') }));
+    return this.show(ctx, title, await this.find(ctx, kind, title));
+  }
+
+  async find({ lang }: Context, kind: Kind | null, title: string): Promise<MediaItem[]> {
+    const kinds = kind ? [kind] : this.#library.kinds();
+    const lists = await Promise.all(kinds.map((k) => this.#library.search(k, title, lang)));
+    // With both kinds, take turns: best movie, best show, second movie...
+    return Array.from({ length: MAX_RESULTS }, (_, i) => lists.map((list) => list[i])).flat().filter((x) => x !== undefined).slice(0, MAX_RESULTS);
+  }
+
+  /** Shows what was found, with the quality and seasons already filled in if they were named. */
+  async show(ctx: Context, title: string, items: MediaItem[], hints: SearchHints = {}): Promise<Reply> {
+    const { say, from } = ctx;
+    if (!items.length) return text(say('nothingFound', { title }));
+
+    const session: Session = { items, index: 0, menu: 'card', quality: null, seasons: null, page: 0, adding: false };
+    await this.#open(ctx, session, 0);
+    if (hints.quality) session.quality = matchQuality(await this.#qualities.allowed(ctx.user, items[0]!.kind), hints.quality);
+    const item = session.items[0]!;
+    if (hints.seasons?.length && item.kind === 'series') {
+      const known = hints.seasons.filter((n) => item.seasons.some((s) => s.number === n && !s.wanted));
+      if (known.length) session.seasons = known;
+    }
+    const id = this.#store.addSession(from.platform, from.personId, session);
+    return { view: await this.#card(ctx, id, session) };
+  }
+
+  /** Goes to a result and fills in what the search left out. */
+  async #open({ lang }: Context, session: Session, index: number): Promise<void> {
+    const item = session.items[index]!;
+    if (!item.complete) session.items[index] = (await this.#library.get(item.kind, item.key, lang)) ?? { ...item, complete: true };
+    const opened = session.items[index]!;
+    Object.assign(session, { index, menu: 'card', quality: null, seasons: opened.kind === 'series' && opened.inLibrary ? [] : null, page: 0, adding: false });
+  }
+
+  async action(ctx: Context, [id = '', verb = '', arg = '']: string[]): Promise<Reply> {
+    const { say, from, user } = ctx;
+    const found = this.#store.session(id);
+    if (!found) return { notice: say('expired') };
+    if (found.platform !== from.platform || found.person_id !== from.personId) return { notice: say('notYours') };
+    const { session } = found;
+    const item = session.items[session.index]!;
+    const show = async (view: View | Promise<View>): Promise<Reply> => {
+      const ready = await view;
+      this.#store.saveSession(id, session);
+      return { view: ready };
+    };
+    const card = async (samePhoto = true): Promise<Reply> => {
+      session.menu = 'card';
+      session.adding = false;
+      return show({ ...(await this.#card(ctx, id, session)), samePhoto });
+    };
+
+    switch (verb) {
+      case 'go': {
+        const index = Number(arg);
+        if (!session.items[index]) return card();
+        await this.#open(ctx, session, index);
+        return card(false);
+      }
+      case 'card': return card();
+      case 'x':
+        this.#store.dropSession(id);
+        return text(say('cancelled'));
+
+      case 'ql': return show(this.#qualityMenu(ctx, id, session));
+      case 'q': {
+        const allowed = await this.#qualities.allowed(user, item.kind);
+        const quality = allowed.find((q) => q.id === Number(arg));
+        if (!quality) return show(this.#qualityMenu(ctx, id, session));
+        session.quality = quality;
+        if (this.#qualities.preferred(user, item.kind, allowed)?.id === quality.id) return session.adding ? this.#add(ctx, id, session) : card();
+        session.menu = 'keep';
+        return show({
+          title: titleOf(item),
+          text: say('keepQuality', { quality: quality.name }),
+          photo: item.poster,
+          samePhoto: true,
+          buttons: [[{ label: say('keepOnce'), action: `s:${id}:keep:0` }, { label: say('keepAlways'), action: `s:${id}:keep:1` }]],
+        });
+      }
+      case 'keep':
+        if (session.menu !== 'keep' || !session.quality) return card();
+        if (arg === '1') this.#qualities.save(user, item.kind, session.quality);
+        return session.adding ? this.#add(ctx, id, session) : card();
+
+      case 'se':
+        session.page = Number(arg) || 0;
+        return show(this.#seasonMenu(ctx, id, session));
+      case 't': {
+        const picked = new Set(session.seasons ?? []);
+        const n = Number(arg);
+        if (!item.seasons.some((s) => s.number === n && !s.wanted)) return show(this.#seasonMenu(ctx, id, session));
+        if (!picked.delete(n)) picked.add(n);
+        session.seasons = picked.size || item.inLibrary ? [...picked].sort((a, b) => a - b) : null;
+        return show(this.#seasonMenu(ctx, id, session));
+      }
+      case 'all':
+        session.seasons = item.inLibrary ? item.seasons.filter((s) => !s.wanted && s.number > 0).map((s) => s.number) : null;
+        return card();
+
+      case 'add': return this.#add(ctx, id, session);
+      case 'w': return item.inLibrary && !item.available ? this.#requests.watch(ctx, item) : card();
+
+      case 'rm':
+        if (!atLeast(user, 'mod')) return { notice: say('notAllowed') };
+        session.menu = 'remove';
+        return show({
+          title: titleOf(item),
+          text: say('removeSure', { title: titleOf(item) }),
+          photo: item.poster,
+          samePhoto: true,
+          buttons: [[{ label: say('removeYes'), action: `s:${id}:rmy` }, { label: say('back'), action: `s:${id}:card` }]],
+        });
+      case 'rmy':
+        if (!atLeast(user, 'mod')) return { notice: say('notAllowed') };
+        if (session.menu !== 'remove') return card();
+        await this.#library.remove(item.kind, item.key);
+        this.#store.dropSession(id);
+        return text(say('removed', { title: titleOf(item) }));
+    }
+    return card();
+  }
+
+  async #add(ctx: Context, id: string, session: Session): Promise<Reply> {
+    const item = session.items[session.index]!;
+    const allowed = await this.#qualities.allowed(ctx.user, item.kind);
+    if (!allowed.length) return { notice: ctx.say('noQualities') };
+    if (item.inLibrary && (item.kind === 'movie' || !session.seasons?.length)) {
+      return { view: { ...(await this.#card(ctx, id, session)), samePhoto: true } };
+    }
+    // A title that is already there keeps the quality it has.
+    const quality = allowed.find((q) => q.id === session.quality?.id) ?? this.#qualities.preferred(ctx.user, item.kind, allowed) ?? (item.inLibrary ? allowed[0]! : null);
+    if (!quality) {
+      session.adding = true;
+      const view = await this.#qualityMenu(ctx, id, session);
+      this.#store.saveSession(id, session);
+      return { view };
+    }
+    const reply = await this.#requests.submit(ctx, { item, quality, seasons: item.kind === 'series' ? session.seasons : null });
+    if (reply.view) this.#store.dropSession(id);
+    return reply;
+  }
+
+  async #qualityMenu({ user, say }: Context, id: string, session: Session): Promise<View> {
+    session.menu = 'quality';
+    const item = session.items[session.index]!;
+    const allowed = await this.#qualities.allowed(user, item.kind);
+    const current = session.quality ?? this.#qualities.preferred(user, item.kind, allowed);
+    return {
+      title: titleOf(item),
+      text: say('pickQuality'),
+      photo: item.poster,
+      samePhoto: true,
+      buttons: [
+        ...rows(allowed.map((q) => ({ label: `${q.id === current?.id ? '● ' : ''}${q.name}`, action: `s:${id}:q:${q.id}` })), 2),
+        [{ label: say('back'), action: `s:${id}:card` }],
+      ],
+    };
+  }
+
+  #seasonMenu({ say }: Context, id: string, session: Session): View {
+    session.menu = 'seasons';
+    const item = session.items[session.index]!;
+    const pages = Math.ceil(item.seasons.length / SEASONS_PER_PAGE);
+    const page = Math.min(Math.max(session.page, 0), pages - 1);
+    const shown = item.seasons.slice(page * SEASONS_PER_PAGE, (page + 1) * SEASONS_PER_PAGE);
+    const picked = session.seasons ?? [];
+    const turn: Button[] = [];
+    if (page > 0) turn.push({ label: say('previous'), action: `s:${id}:se:${page - 1}` });
+    if (page < pages - 1) turn.push({ label: say('next'), action: `s:${id}:se:${page + 1}` });
+    return {
+      title: titleOf(item),
+      text: say('chooseSeasons', { seasons: this.#seasonNames(say, session) }),
+      photo: item.poster,
+      samePhoto: true,
+      buttons: [
+        ...rows(shown.map((s) => ({
+          label: `${s.available ? '✅ ' : s.wanted ? '⏳ ' : picked.includes(s.number) ? '☑ ' : '☐ '}${s.number === 0 ? say('specials') : say('season', { n: s.number })}`,
+          action: `s:${id}:t:${s.number}`,
+        })), 3),
+        ...(turn.length ? [turn] : []),
+        [{ label: say('allSeasons'), action: `s:${id}:all` }, { label: say('done'), action: `s:${id}:card` }],
+      ],
+    };
+  }
+
+  #seasonNames(say: Context['say'], session: Session): string {
+    if (!session.seasons) return say('allSeasons');
+    return session.seasons.map((n) => (n === 0 ? say('specials') : n)).join(', ') || say('noneYet');
+  }
+
+  async #card({ user, say }: Context, id: string, session: Session): Promise<View> {
+    const item = session.items[session.index]!;
+    const total = session.items.length;
+    const facts = [say(item.kind), item.runtime && say('minutes', { n: item.runtime }), total > 1 && say('resultCount', { n: session.index + 1, total })].filter(Boolean).join(' · ');
+    const state = item.available ? say('inLibraryReady') : item.inLibrary ? say('inLibraryWaiting') : '';
+    const act = (label: string, action: string): Button => ({ label, action: `s:${id}:${action}` });
+
+    const buttons: Button[][] = [];
+    const browse: Button[] = [];
+    if (session.index > 0) browse.push(act(say('previous'), `go:${session.index - 1}`));
+    if (session.index < total - 1) browse.push(act(say('next'), `go:${session.index + 1}`));
+    if (browse.length) buttons.push(browse);
+
+    const canPickSeasons = item.kind === 'series' && item.seasons.some((s) => !s.wanted);
+    if (!item.inLibrary) {
+      const allowed = await this.#qualities.allowed(user, item.kind);
+      const quality = session.quality ?? this.#qualities.preferred(user, item.kind, allowed);
+      buttons.push([act(quality ? say('addWith', { quality: quality.name }) : say('add'), 'add')]);
+      if (canPickSeasons) buttons.push([act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0')]);
+      if (quality && allowed.length > 1) buttons.push([act(say('changeQuality'), 'ql')]);
+    } else {
+      if (canPickSeasons) {
+        if (session.seasons?.length) buttons.push([act(say('addSeasons', { seasons: this.#seasonNames(say, session) }), 'add')]);
+        buttons.push([act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0')]);
+      }
+      if (!item.available) buttons.push([act(say('tellMe'), 'w')]);
+      if (atLeast(user, 'mod')) buttons.push([act(say('remove'), 'rm')]);
+    }
+    const links: Button[] = [];
+    if (item.tmdbId) links.push({ label: 'TMDB', url: `https://www.themoviedb.org/${item.kind === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` });
+    if (item.imdbId) links.push({ label: 'IMDb', url: `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/` });
+    if (links.length) buttons.push(links);
+    buttons.push([act(say('cancel'), 'x')]);
+
+    return { title: titleOf(item), text: [facts, state, item.overview].filter(Boolean).join('\n\n'), photo: item.poster, buttons };
+  }
+}
+
+/** Finds the quality someone named, such as "4k" or "1080p". */
+export function matchQuality(qualities: Quality[], wanted: string): Quality | null {
+  const plain = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+  const want = plain(wanted);
+  if (!want) return null;
+  const same = /^(4k|uhd|ultrahd|2160p?)$/.test(want) ? ['4k', 'uhd', 'ultrahd', '2160'] : /^(1080p?|fullhd|fhd)$/.test(want) ? ['1080', 'fullhd'] : /^720p?$/.test(want) ? ['720'] : [want];
+  return qualities.find((q) => plain(q.name) === want) ?? qualities.find((q) => same.some((s) => plain(q.name).includes(s))) ?? null;
+}

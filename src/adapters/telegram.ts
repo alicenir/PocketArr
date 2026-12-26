@@ -1,0 +1,152 @@
+import { Bot, GrammyError, InlineKeyboard, type Context } from 'grammy';
+import type { Engine } from '../core/engine.ts';
+import type { Incoming, Reply, View } from '../core/types.ts';
+import { languages } from '../lang/index.ts';
+
+const CAPTION_LIMIT = 1024;
+const TEXT_LIMIT = 4096;
+
+const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+const cut = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
+
+/** Telegram counts the length without the tags, so cut first and add them after. */
+export function toHtml(view: View, limit: number): string {
+  const title = view.title ? cut(view.title, 200) : '';
+  const body = cut(view.text, limit - title.length - 2);
+  return `${title ? `<b>${escape(title)}</b>\n\n` : ''}${escape(body)}`;
+}
+
+function keyboard(view: View): InlineKeyboard {
+  return new InlineKeyboard((view.buttons ?? []).map((row) => row.map((b) => (b.url ? { text: b.label, url: b.url } : { text: b.label, callback_data: b.action ?? 'none' }))));
+}
+
+const unchanged = (error: unknown) => error instanceof GrammyError && error.description.includes('message is not modified');
+
+export class Telegram {
+  readonly bot: Bot;
+  readonly #engine: Engine;
+  readonly #log: (message: string) => void;
+  readonly #retryAfter: number;
+  #stopped = false;
+
+  constructor(engine: Engine, token: string, options: { apiRoot?: string; retryAfter?: number; log?: (message: string) => void } = {}) {
+    this.#engine = engine;
+    this.#retryAfter = options.retryAfter ?? 15_000;
+    this.#log = options.log ?? console.log;
+    this.bot = new Bot(token, options.apiRoot ? { client: { apiRoot: options.apiRoot } } : {});
+    // Not awaited: one person's slow search must not hold up everybody else.
+    this.bot.on('message:text', (ctx) => { void this.#guard(() => this.#message(ctx, ctx.msg.text)); });
+    this.bot.on('callback_query:data', (ctx) => { void this.#guard(() => this.#press(ctx, ctx.callbackQuery.data)); });
+    // A person's private chat has the same id as the person.
+    engine.outbox.apps.set('telegram', (to, view) => this.send(to.group ? to.chatId! : to.personId, view));
+    this.bot.catch((error) => this.#log(`Telegram: ${error.message}`));
+  }
+
+  async start(): Promise<void> {
+    await this.bot.init();
+    this.#engine.inviteLink = (code) => `https://t.me/${this.bot.botInfo.username}?start=${code}`;
+    await this.#setCommands();
+    this.#log(`Telegram: connected as @${this.bot.botInfo.username}`);
+    void this.#poll();
+  }
+
+  /** Starts again when it stops by itself, for example because an old copy was still running. */
+  async #poll(): Promise<void> {
+    while (!this.#stopped) {
+      try {
+        await this.bot.start({ allowed_updates: ['message', 'callback_query'] });
+      } catch (error) {
+        this.#log(`Telegram stopped, trying again: ${(error as Error).message}`);
+        await new Promise((again) => setTimeout(again, this.#retryAfter));
+      }
+    }
+  }
+
+  async stop(): Promise<void> {
+    this.#stopped = true;
+    await this.bot.stop();
+  }
+
+  async #setCommands(): Promise<void> {
+    for (const [code, strings] of Object.entries(languages)) {
+      const commands = Object.entries(strings.commands).map(([command, description]) => ({ command, description }));
+      await this.bot.api.setMyCommands(commands, code === 'en' ? {} : { language_code: code as 'en' });
+    }
+  }
+
+  async #guard(work: () => Promise<void>): Promise<void> {
+    try { await work(); } catch (error) { this.#log(`Telegram: ${(error as Error).message}`); }
+  }
+
+  #from(ctx: Context): Incoming | null {
+    if (!ctx.from || !ctx.chat || ctx.from.is_bot) return null;
+    return {
+      platform: 'telegram',
+      personId: String(ctx.from.id),
+      chatId: String(ctx.chat.id),
+      isPrivate: ctx.chat.type === 'private',
+      name: ctx.from.first_name,
+      lang: ctx.from.language_code,
+    };
+  }
+
+  async #message(ctx: Context, words: string): Promise<void> {
+    const from = this.#from(ctx);
+    if (!from) return;
+    const addressed = /^(\/\w+)@(\w+)/.exec(words);
+    if (addressed && (addressed[2] ?? '').toLowerCase() !== (this.bot.botInfo.username ?? '').toLowerCase()) return;
+    const typing = words.startsWith('/') || from.isPrivate ? ctx.replyWithChatAction('typing').catch(() => {}) : undefined;
+    const reply = await this.#engine.handle({ ...from, text: words.replace(/^(\/\w+)@\w+/, '$1') });
+    await typing;
+    if (reply) await this.send(from.chatId, reply.view ?? { text: reply.notice ?? '' }, ctx.msg?.message_thread_id && ctx.msg.is_topic_message ? ctx.msg.message_thread_id : undefined);
+  }
+
+  async #press(ctx: Context, action: string): Promise<void> {
+    const from = this.#from(ctx);
+    if (!from) return;
+    const reply = await this.#engine.handle({ ...from, action });
+    await ctx.answerCallbackQuery(reply?.notice ? { text: cut(reply.notice, 200), show_alert: true } : {}).catch(() => {});
+    if (reply?.view) await this.#update(ctx, reply);
+  }
+
+  async #update(ctx: Context, { view, fresh }: Reply): Promise<void> {
+    const message = ctx.callbackQuery?.message;
+    if (!view) return;
+    const chat = String(ctx.chat!.id);
+    const thread = message && 'is_topic_message' in message && message.is_topic_message ? message.message_thread_id : undefined;
+    if (!message || fresh) return void (await this.send(chat, view, thread));
+    const hasPhoto = 'photo' in message && !!message.photo;
+    const more = { parse_mode: 'HTML' as const, reply_markup: keyboard(view) };
+    try {
+      if (hasPhoto && view.photo && !view.samePhoto) {
+        await ctx.editMessageMedia({ type: 'photo', media: view.photo, caption: toHtml(view, CAPTION_LIMIT), parse_mode: 'HTML' }, { reply_markup: keyboard(view) });
+      } else if (hasPhoto && view.photo) {
+        await ctx.editMessageCaption({ caption: toHtml(view, CAPTION_LIMIT), ...more });
+      } else if (!hasPhoto && (!view.photo || view.samePhoto)) {
+        await ctx.editMessageText(toHtml(view, TEXT_LIMIT), more);
+      } else {
+        await this.send(chat, view, thread);
+        await ctx.deleteMessage().catch(() => {});
+      }
+    } catch (error) {
+      if (unchanged(error)) return;
+      // The message may be too old to change, or its poster gone.
+      await this.send(chat, view, thread);
+      await ctx.deleteMessage().catch(() => {});
+    }
+  }
+
+  async send(chatId: string, view: View, thread?: number): Promise<void> {
+    const more = { parse_mode: 'HTML' as const, reply_markup: keyboard(view), ...(thread ? { message_thread_id: thread } : {}) };
+    if (view.photo) {
+      try {
+        await this.bot.api.sendPhoto(chatId, view.photo, { caption: toHtml(view, CAPTION_LIMIT), ...more });
+        return;
+      } catch (error) {
+        // 400 here means Telegram could not use the poster. Anything else is a real failure.
+        if (!(error instanceof GrammyError) || error.error_code !== 400) throw error;
+      }
+    }
+    await this.bot.api.sendMessage(chatId, toHtml(view, TEXT_LIMIT), { ...more, link_preview_options: { is_disabled: true } });
+  }
+}

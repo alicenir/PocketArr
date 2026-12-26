@@ -2,12 +2,12 @@
 
 A bot for requesting movies and shows from Radarr and Sonarr by chat.
 
-Status: planning. No code yet.
+Status: all five steps below are built and tested against pretend servers. Not yet tried with real accounts.
 
 ## Decided
 
 - Works with Telegram, Discord and WhatsApp.
-- Comes with detailed instructions for connecting each app: [docs/CONNECT.md](docs/CONNECT.md), a draft to be tested against the real app.
+- Comes with detailed instructions for connecting each app: [docs/CONNECT.md](docs/CONNECT.md).
 - Quality can be chosen for each request, and one can be saved as the default.
 - Separate default quality for movies and for shows, set by each person.
 - With a default saved, Add uses it right away. A "Change quality" button covers exceptions.
@@ -16,6 +16,10 @@ Status: planning. No code yet.
 - People join with a one-time invite code instead of a shared password, and can link their other chat apps.
 - Connects directly to Radarr and Sonarr, or to Seerr. Both are supported.
 
+- Approval for members is on at first, with limits of 10 movies and 5 shows per member in 7 days.
+- Plain sentences are read by fixed rules. Claude is optional and only asked when those words aren't a title.
+- Languages: English, Hebrew, Arabic, Russian, Spanish.
+
 ### Build order
 
 1. Telegram: search, season picker, quality defaults, working roles, a separate session per person, tests.
@@ -23,6 +27,13 @@ Status: planning. No code yet.
 3. Discord: the same flow with slash commands and buttons, and one profile per person across apps.
 4. WhatsApp: the same flow with numbered replies.
 5. Hebrew and other languages, plain-language requests.
+
+### Still to do
+
+- Try it with real Telegram, Discord, WhatsApp, Radarr, Sonarr and Seerr.
+- Build and run the Docker image once. GitHub does this on the first pull request.
+- After the first publish, check that the image is public like the repo.
+- Have native speakers read the Hebrew, Arabic, Russian and Spanish texts.
 
 ### WhatsApp connection
 
