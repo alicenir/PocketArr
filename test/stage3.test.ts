@@ -89,7 +89,7 @@ describe('Discord', () => {
     // The default quality chosen in Telegram is used here.
     const card = await command('7', 'movie', { title: 'Dune' });
     assert.equal(card.body.embeds[0].title, 'Dune (2021)');
-    assert.ok(find(card.body, 'Add in HD-1080p'));
+    assert.ok(find(card.body, 'HD-1080p'));
   });
 
   it('searches in public, and only the person who searched can press', async () => {
@@ -98,7 +98,7 @@ describe('Discord', () => {
     const card = await command('8', 'movie', { title: "Ocean's" });
     assert.ok(!card.callback.data?.flags);
     assert.equal(card.callback.type, 5);
-    const add = find(card.body, 'Add');
+    const add = find(card.body, 'Get it');
     const other = await press('7', add);
     assert.equal(other.isEdit, false);
     assert.equal(other.body.flags, 64);

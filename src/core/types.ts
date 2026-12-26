@@ -15,12 +15,17 @@ export interface Button {
   /** What to do when it is pressed. Short enough for Telegram's 64 bytes. */
   action?: string;
   url?: string;
+  /** The one thing most people want here, or something that can't be undone. */
+  tone?: 'main' | 'danger';
 }
 
 /** One message, without any app's formatting. */
 export interface View {
   title?: string;
   text: string;
+  /** Longer reading, folded up where the app can do that. */
+  details?: string;
+  links?: { label: string; url: string }[];
   photo?: string | undefined;
   /** The photo is the one already shown, so only the words need to change. */
   samePhoto?: boolean;
@@ -59,6 +64,12 @@ export interface Session {
   page: number;
   /** Quality was asked because Add was pressed, so carry on adding afterwards. */
   adding: boolean;
+  /** What they searched for. */
+  query?: string;
+  /** Seasons named in the search. */
+  wantSeasons?: number[];
+  /** A poster has been shown, so it stays behind the list. */
+  opened?: boolean;
   /** A list of ideas to pick from. It stays open after adding one. */
   list?: boolean;
   /** The quality they named for the whole list. */

@@ -13,7 +13,7 @@ describe('requests', () => {
   const to = (name: string) => sent.filter((s) => s.to === name).map((s) => s.view.text);
   const settled = async () => { await new Promise((r) => setTimeout(r, 5)); await w.engine.outbox.flush(); };
   const check = async () => { await w.engine.requests.check(); await w.engine.outbox.flush(); };
-  const ask = async (who: Person, title: string, kind = 'movie') => { await who.send(`/${kind} ${title}`); return who.press('Add in'); };
+  const ask = async (who: Person, title: string, kind = 'movie') => { await who.send(`/${kind} ${title}`); return who.press('Get it'); };
   const answer = async (view: View, label: string, by = w.admin) => { by.view = view; return by.press(label); };
 
   beforeEach(async () => {
@@ -150,7 +150,7 @@ describe('requests', () => {
     });
     await w.admin.act('cfg:approval');
     await dana.send('/movie Dune', { isPrivate: false, chatId: 'family' });
-    await dana.act(dana.actionOf('Add in'), { isPrivate: false, chatId: 'family' });
+    await dana.act(dana.actionOf('Get it'), { isPrivate: false, chatId: 'family' });
     w.radarr.state.movies[0].hasFile = true;
     await check();
     assert.equal(sent.length, 0);

@@ -58,11 +58,12 @@ describe('numbered replies', () => {
 
   it('runs the whole flow with numbers', async () => {
     await say(await inviteCode(w, 'Dana'));
-    assert.match(await say('movie Dune'), /^\*Dune \(2021\)\*\n\nMovie[\s\S]*Reply with a number\.$/);
+    assert.match(await say('movie Dune'), /^\*Dune \(2021\)\*\n\n🎬[\s\S]*Spice[\s\S]*Reply with a number\.$/);
     assert.ok(sent.at(-1)!.image);
-    await pick('Next');
+    await pick('More results');
+    await pick('Dune (1984)');
     assert.match(sent.at(-1)!.text, /1984/);
-    await pick('Add');
+    await pick('Get it');
     assert.equal(sent.at(-1)!.image, undefined, 'the same poster is not sent again');
     await pick('2160p');
     assert.match(await pick('Make default'), /asked the admin/);
@@ -105,14 +106,15 @@ describe('numbered replies', () => {
     const dana = await w.join('Dana');
     w.store.setQuality(2, 'movie', { id: 1, name: 'HD-1080p' });
     await say('movie Dune');
-    const next = numberOf('Next');
+    const next = numberOf('More results');
     const open = (sent.at(-1)!.text.match(/^\*\d+\./gm) ?? []).length;
     await dana.send("/movie Ocean's");
-    await dana.press('Add in');
+    await dana.press('Get it');
     await w.engine.outbox.flush();
     assert.equal(numberOf('Approve'), String(open + 1));
     await say(next);
     assert.match(sent.at(-1)!.text, /1984/);
+    assert.equal(sent.at(-1)!.image, undefined);
     assert.equal(w.radarr.state.movies.length, 0);
   });
 

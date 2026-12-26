@@ -36,7 +36,8 @@ export function toText(view: View, say: Say, limit: number, first = 1): string {
   const list = choices ? `\n\n${choices}\n\n${say('replyNumber')}` : '';
   // Shorten the description, never the choices.
   const room = Math.max(limit - title.length - list.length, 0);
-  const text = view.text.length <= room ? view.text : `${view.text.slice(0, Math.max(room - 1, 0)).trimEnd()}…`;
+  const words = [view.text, view.details].filter(Boolean).join('\n\n');
+  const text = words.length <= room ? words : `${words.slice(0, Math.max(room - 1, 0)).trimEnd()}…`;
   return `${title}${text}${list}`.slice(0, limit);
 }
 

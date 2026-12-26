@@ -23,6 +23,8 @@ interface SeerrTitle {
   runtime?: number;
   episodeRunTime?: number[];
   imdbId?: string;
+  voteAverage?: number;
+  genres?: { name: string }[];
   externalIds?: { imdbId?: string };
   seasons?: { seasonNumber: number }[];
   mediaInfo?: SeerrMediaInfo;
@@ -41,6 +43,8 @@ function toItem(kind: Kind, raw: SeerrTitle, complete: boolean): MediaItem {
     poster: raw.posterPath ? `https://image.tmdb.org/t/p/w500${raw.posterPath}` : undefined,
     tmdbId: raw.id,
     imdbId: raw.imdbId || raw.externalIds?.imdbId || undefined,
+    rating: raw.voteAverage || undefined,
+    genres: (raw.genres ?? []).map((g) => g.name),
     inLibrary: isWanted(status),
     available: status === AVAILABLE,
     seasons: (raw.seasons ?? []).map(({ seasonNumber }) => {

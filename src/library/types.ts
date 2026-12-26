@@ -21,6 +21,10 @@ export interface MediaItem {
   poster?: string | undefined;
   tmdbId?: number | undefined;
   imdbId?: string | undefined;
+  /** Out of 10. */
+  rating?: number | undefined;
+  genres?: string[];
+  trailer?: string | undefined;
   inLibrary: boolean;
   available: boolean;
   seasons: Season[];

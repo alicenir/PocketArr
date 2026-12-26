@@ -61,6 +61,8 @@ describe('joining and roles', () => {
   });
 });
 
+const stub = { kinds: () => ['movie'], qualities: async () => [{ id: 1, name: 'HD' }], add: async () => {}, remove: async () => {}, queue: async () => null };
+
 describe('searching and adding', () => {
   let w: World;
   beforeEach(async () => { w = await world(); });
@@ -71,6 +73,26 @@ describe('searching and adding', () => {
     assert.equal(w.admin.view!.title, "Ocean's Eleven (2001)");
   });
 
+  it('lets people pick from a list when the title is not clear', async () => {
+    const known = Array.from({ length: 10 }, (_, i) => ({ kind: 'movie' as const, key: i + 1, title: `Part ${i + 1}`, year: 2000 + i, overview: '', poster: 'p', inLibrary: i === 1, available: i === 1, seasons: [], complete: true }));
+    const library = { ...stub, search: async () => known, get: async (_: string, key: number) => known[key - 1]! };
+    const v = await world({ library: library as any });
+    try {
+      assert.match(await v.admin.send('/movie part'), /Which one did you mean/);
+      assert.equal(v.admin.labels().length, 10);
+      assert.equal(v.admin.labels()[1], '✅ Part 2 (2001)');
+      assert.equal(v.admin.view!.photo, undefined);
+      await v.admin.press('Next');
+      assert.deepEqual(v.admin.labels(), ['🎬 Part 9 (2008)', '🎬 Part 10 (2009)', '◀ Previous', '✖ Cancel']);
+      await v.admin.press('Part 10');
+      assert.equal(v.admin.view!.title, 'Part 10 (2009)');
+      await v.admin.press('More results (9)');
+      assert.ok(v.admin.labels().includes('🎬 Part 9 (2008)'), 'comes back to the same page');
+      await v.admin.send('/movie Part 3');
+      assert.equal(v.admin.view!.title, 'Part 3 (2002)');
+    } finally { await v.close(); }
+  });
+
   it('answers when nothing is found', async () => {
     assert.match(await w.admin.send('/series Zzz'), /nothing for "Zzz"/);
     assert.match(await w.admin.send('/movie'), /Which title/);
@@ -79,18 +101,24 @@ describe('searching and adding', () => {
   it('browses, asks for quality once, saves it and uses it next time', async () => {
     const dana = await w.join('Dana', 'mod');
     await dana.send('/movie Dune');
-    assert.match(dana.view!.text, /Result 1 of 2/);
-    await dana.press('Next');
+    // They wrote this title, so it opens at once. The other one is a step away.
+    assert.match(dana.view!.text, /^🎬 ⭐ 8\.0 · 2 hr, 35 min · Science Fiction, Adventure\n/);
+    assert.deepEqual(dana.view!.links!.map((l) => l.label), ['▶ Trailer', 'IMDb', 'TMDB']);
+    await dana.press('More results (1)');
+    assert.ok(dana.view!.samePhoto);
+    assert.deepEqual(dana.labels(), ['🎬 Dune (2021)', '🎬 Dune (1984)', '✖ Cancel']);
+    await dana.press('Dune (1984)');
     assert.equal(dana.view!.title, 'Dune (1984)');
-    await dana.press('Previous');
-    await dana.press('Add');
+    await dana.press('More results');
+    await dana.press('Dune (2021)');
+    await dana.press('Get it');
     assert.match(dana.view!.text, /Which quality/);
     await dana.press('2160p');
     assert.match(await dana.press('Make default'), /was added/);
     const added = w.radarr.state.movies[0];
     assert.deepEqual([added.tmdbId, added.qualityProfileId, added.rootFolderPath, added.addOptions.searchForMovie], [438631, 2, '/movies', true]);
     await dana.send("/movie Ocean's");
-    assert.match(await dana.press('Add in Ultra-HD 2160p'), /was added/);
+    assert.match(await dana.press('Get it'), /was added/);
     assert.equal(w.radarr.state.movies[1].qualityProfileId, 2);
   });
 
@@ -100,10 +128,11 @@ describe('searching and adding', () => {
     await w.admin.press('1080p');
     assert.match(w.admin.view!.text, /Movies: HD-1080p\nShows: ask me/);
     await w.admin.send('/movie Dune');
-    await w.admin.press('Change quality');
+    await w.admin.press('🎞 HD-1080p');
     await w.admin.press('720p');
     await w.admin.press('Only this time');
-    await w.admin.press('Add in HD-720p');
+    assert.ok(w.admin.labels().includes('🎞 HD-720p'));
+    await w.admin.press('Get it');
     assert.equal(w.radarr.state.movies[0].qualityProfileId, 3);
     assert.match(await w.admin.send('/quality'), /Movies: HD-1080p/);
   });
@@ -114,8 +143,8 @@ describe('searching and adding', () => {
     await w.admin.send('/qualities');
     await w.admin.press('Ultra-HD');
     await dana.send('/movie Dune');
-    const id = dana.actionOf('Add').split(':')[1];
-    await dana.press('Add');
+    const id = dana.actionOf('Get it').split(':')[1];
+    await dana.press('Get it');
     assert.ok(!dana.labels().some((l) => l.includes('Ultra')));
     await dana.act(`s:${id}:q:2`);
     assert.match(dana.view!.text, /Which quality/);
@@ -129,7 +158,7 @@ describe('searching and adding', () => {
     await w.admin.press('Season 2');
     await w.admin.press('Done');
     assert.ok(w.admin.labels().includes('📋 Seasons: 2'));
-    await w.admin.press('Add');
+    await w.admin.press('Get it');
     await w.admin.press('1080p');
     await w.admin.press('Only this time');
     const show = w.sonarr.state.series[0];
@@ -141,7 +170,7 @@ describe('searching and adding', () => {
     await w.admin.press('Season 2');
     await w.admin.press('Season 1');
     await w.admin.press('Done');
-    await w.admin.press('Add season 1');
+    await w.admin.press('Get season 1');
     assert.deepEqual(w.sonarr.state.series[0].seasons.map((s: any) => s.monitored), [false, true, true]);
     assert.deepEqual(w.sonarr.calls.filter((c) => c.path.endsWith('/command')).map((c) => c.body), [{ name: 'SeasonSearch', seriesId: 1, seasonNumber: 1 }]);
   });
@@ -149,7 +178,7 @@ describe('searching and adding', () => {
   it('adds a whole show without the specials', async () => {
     w.store.setQuality(1, 'series', { id: 5, name: 'WEB-1080p' });
     await w.admin.send('/series Severance');
-    await w.admin.press('Add in');
+    await w.admin.press('Get it');
     const show = w.sonarr.state.series[0];
     assert.deepEqual(show.seasons.map((s: any) => s.monitored), [false, true, true]);
     assert.equal(show.addOptions.monitor, 'all');
@@ -169,8 +198,9 @@ describe('searching and adding', () => {
     const group = { chatId: 'group', isPrivate: false };
     await w.admin.send('/movie Dune', group);
     await dana.send("/movie Ocean's", group);
-    assert.match(await dana.act(w.admin.actionOf('Next'), group), /belongs to someone else/);
-    await w.admin.press('Next');
+    assert.match(await dana.act(w.admin.actionOf('More results'), group), /belongs to someone else/);
+    await w.admin.press('More results');
+    await w.admin.press('Dune (1984)');
     assert.equal(w.admin.view!.title, 'Dune (1984)');
     assert.equal(await dana.send('hello everyone', group), '');
     assert.equal(dana.reply, null);
@@ -179,7 +209,7 @@ describe('searching and adding', () => {
   it('adds once on a double tap', async () => {
     w.store.setQuality(1, 'movie', { id: 1, name: 'HD-1080p' });
     await w.admin.send('/movie Dune');
-    const add = w.admin.actionOf('Add');
+    const add = w.admin.actionOf('Get it');
     await Promise.all([w.engine.handle({ ...w.admin.from, action: add }), w.engine.handle({ ...w.admin.from, action: add })]);
     assert.equal(w.radarr.calls.filter((c) => c.method === 'POST').length, 1);
   });
@@ -187,7 +217,7 @@ describe('searching and adding', () => {
   it('lets moderators remove a title, after asking, and members not at all', async () => {
     w.store.setQuality(1, 'movie', { id: 1, name: 'HD-1080p' });
     await w.admin.send('/movie Dune');
-    await w.admin.press('Add');
+    await w.admin.press('Get it');
     const dana = await w.join('Dana');
     await dana.send('/movie Dune');
     assert.ok(!dana.labels().some((l) => l.includes('Remove')));
@@ -203,9 +233,9 @@ describe('searching and adding', () => {
     w.store.setQuality(1, 'movie', { id: 1, name: 'HD-1080p' });
     await w.admin.send('/movie Dune');
     w.radarr.state.down = true;
-    assert.match(await w.admin.press('Add'), /isn't answering/);
+    assert.match(await w.admin.press('Get it'), /isn't answering/);
     w.radarr.state.down = false;
-    assert.match(await w.admin.press('Add'), /was added/);
+    assert.match(await w.admin.press('Get it'), /was added/);
     assert.ok(!w.logs.join().includes('rkey'));
   });
 
@@ -294,11 +324,23 @@ describe('Telegram', () => {
     assert.match(body.caption, /<b>Dune \(2021\)<\/b>[\s\S]*Spice &amp; &lt;sand&gt;/);
     const data = body.reply_markup.inline_keyboard.flat().map((b: any) => b.callback_data).filter(Boolean);
     assert.ok(data.every((d: string) => Buffer.byteLength(d) <= 64));
-    // Press Next: the same message gets the new poster.
-    updates.push({ update_id: ++n, callback_query: { id: 'q', from: person, chat_instance: 'c', data: data[0], message: { message_id: 1000, date: 1, chat: { id: 42, type: 'private' }, photo: [{}] } } });
+    // Pick the other result: the same message gets the new poster.
+    updates.push({ update_id: ++n, callback_query: { id: 'q', from: person, chat_instance: 'c', data: data[0].replace(/add$/, 'go:1'), message: { message_id: 1000, date: 1, chat: { id: 42, type: 'private' }, photo: [{}] } } });
     await until(() => sent('editMessageMedia').length === 1);
     assert.match(sent('editMessageMedia')[0]!.body.media.caption, /1984/);
     assert.equal(sent('answerCallbackQuery').length, 1);
+  });
+
+  it('draws a card with a folded story, safe links and one coloured button', async () => {
+    const cards = sent('sendPhoto').length;
+    say('/movie Dune');
+    await until(() => sent('sendPhoto').length > cards);
+    const { caption, reply_markup } = sent('sendPhoto').at(-1)!.body;
+    assert.match(caption, /<blockquote expandable>Spice &amp; &lt;sand&gt;\.<\/blockquote>\n\n<a href="https:\/\/www\.youtube\.com\/watch\?v=abc">▶ Trailer<\/a> · <a/);
+    assert.deepEqual(reply_markup.inline_keyboard.flat().filter((b: any) => b.style).map((b: any) => [b.text, b.style]), [['⬇️ Get it', 'primary']]);
+    const long = toHtml({ title: 'T', text: 'x', details: 'y'.repeat(3000), links: [{ label: 'IMDb', url: 'https://a.example/?a=1&b=2' }] }, 1024);
+    assert.ok(long.replace(/<[^>]+>/g, '').length <= 1024);
+    assert.match(long, /…<\/blockquote>\n\n<a href="https:\/\/a\.example\/\?a=1&amp;b=2">IMDb<\/a>$/);
   });
 
   it('keeps the poster after adding, and only changes the words', async () => {
@@ -310,7 +352,7 @@ describe('Telegram', () => {
     const words = sent('sendMessage').length;
     let body = sent('sendPhoto').at(-1)!.body;
     // Add, pick the first quality, use it once.
-    for (const pick of [/^Add|^➕/, /1080|HD/i, /once|this time/i]) {
+    for (const pick of [/Get it/, /1080|HD/i, /once|this time/i]) {
       const button = buttons(body).find((b: any) => pick.test(b.text));
       if (!button) break;
       const count = sent('editMessageCaption').length;

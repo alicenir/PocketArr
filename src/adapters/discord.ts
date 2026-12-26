@@ -63,13 +63,16 @@ function components(buttons: Button[][]) {
   return layout.map((row) =>
     new ActionRowBuilder<ButtonBuilder>().addComponents(row.map((b) => {
       const button = new ButtonBuilder().setLabel(cut(b.label, 80));
-      return b.url ? button.setStyle(ButtonStyle.Link).setURL(b.url) : button.setStyle(ButtonStyle.Secondary).setCustomId(b.action ?? 'none');
+      return b.url ? button.setStyle(ButtonStyle.Link).setURL(b.url) : button.setStyle(b.tone === 'main' ? ButtonStyle.Primary : b.tone === 'danger' ? ButtonStyle.Danger : ButtonStyle.Secondary).setCustomId(b.action ?? 'none');
     })));
 }
 
 export function toMessage(view: View) {
   const card = !!(view.title || view.photo);
-  const embed = card ? new EmbedBuilder().setDescription(cut(escapeMarkdown(view.text), 4096) || null) : null;
+  const links = (view.links ?? []).map((l) => `[${l.label}](${l.url})`).join(' · ');
+  const words = [view.text, view.details].filter(Boolean).join('\n\n');
+  const description = [cut(escapeMarkdown(words), 4094 - links.length), links].filter(Boolean).join('\n\n');
+  const embed = card ? new EmbedBuilder().setDescription(description || null) : null;
   if (view.title) embed?.setTitle(cut(view.title, 256));
   if (view.photo) embed?.setImage(view.photo);
   return {

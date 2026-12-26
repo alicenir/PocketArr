@@ -1,14 +1,14 @@
 import { pickLanguage, speak, languages, type Key } from '../lang/index.ts';
 import type { Library } from '../library/types.ts';
 import type { Ai } from './ai.ts';
-import { Cards } from './cards.ts';
-import { atLeast, errorKey, roleKey, rows, text, typed, type Context } from './context.ts';
+import { Cards, isExactly } from './cards.ts';
+import { atLeast, duration, errorKey, roleKey, rows, text, typed, type Context } from './context.ts';
 import { Outbox } from './outbox.ts';
 import { Qualities } from './quality.ts';
 import { Requests } from './requests.ts';
 import { Serial } from './serial.ts';
 import type { Store } from './store.ts';
-import { sameTitle, smallTalk, understand } from './understand.ts';
+import { smallTalk, understand } from './understand.ts';
 import type { Incoming, Platform, Reply, Role } from './types.ts';
 
 const CODE = /^[A-Z0-9]{8}$/;
@@ -44,13 +44,6 @@ export interface EngineOptions {
 }
 
 /** Decides what to answer. Knows nothing about how any chat app shows it. */
-/** "2 hr 5 min" in the person's language. Minutes stop mattering after a day. */
-function duration(total: number, lang: string): string {
-  const days = Math.floor(total / 1440);
-  const hours = Math.floor((total % 1440) / 60);
-  return new Intl.DurationFormat(lang, { style: 'short' }).format({ days, hours, minutes: days ? 0 : total % 60 });
-}
-
 export class Engine {
   readonly store: Store;
   readonly library: Library;
@@ -164,7 +157,7 @@ export class Engine {
 
     // "Get Out" is a movie, not an order. So first look for exactly what was written.
     const literal = await cards.find(ctx, null, words);
-    if (literal.some((item) => sameTitle(item.title, words) || sameTitle(`${item.title} ${item.year}`, words))) return cards.show(ctx, words, literal);
+    if (literal.some((item) => isExactly(item, words))) return cards.show(ctx, words, literal);
 
     const smart = await this.#ai?.understand(ctx.user.id, words);
     if (smart && 'talk' in smart) return this.#command(ctx, smart.talk, '');

@@ -1,6 +1,6 @@
 import type { Idea } from './ai.ts';
 import type { Kind, Library, MediaItem, Quality } from '../library/types.ts';
-import { atLeast, onPoster, rows, text, typed, type Context } from './context.ts';
+import { atLeast, duration, onPoster, rows, text, typed, type Context } from './context.ts';
 import type { Qualities } from './quality.ts';
 import type { Requests } from './requests.ts';
 import type { Store } from './store.ts';
@@ -9,6 +9,7 @@ import { sameTitle } from './understand.ts';
 
 const MAX_RESULTS = 20;
 const SEASONS_PER_PAGE = 12;
+const RESULTS_PER_PAGE = 8;
 
 export interface Wish {
   item: MediaItem;
@@ -24,7 +25,10 @@ export interface SearchHints {
 export const titleOf = (item: Pick<MediaItem, 'title' | 'year'>): string =>
   item.year && !item.title.includes(String(item.year)) ? `${item.title} (${item.year})` : item.title;
 
-/** Cards with a poster and buttons: browse, pick quality and seasons, add. */
+/** They wrote this title, with or without its year. */
+export const isExactly = (item: MediaItem, words: string): boolean => sameTitle(item.title, words) || sameTitle(`${item.title} ${item.year}`, words);
+
+/** A list to pick from, and a card with a poster to choose quality and seasons and add. */
 export class Cards {
   readonly #store: Store;
   readonly #library: Library;
@@ -50,21 +54,18 @@ export class Cards {
     return Array.from({ length: MAX_RESULTS }, (_, i) => lists.map((list) => list[i])).flat().filter((x) => x !== undefined).slice(0, MAX_RESULTS);
   }
 
-  /** Shows what was found, with the quality and seasons already filled in if they were named. */
+  /** Opens the title they clearly meant, or lets them pick from a list. */
   async show(ctx: Context, title: string, items: MediaItem[], hints: SearchHints = {}): Promise<Reply> {
     const { say, from } = ctx;
     if (!items.length) return text(say('nothingFound', { title }));
-
-    const session: Session = { items, index: 0, menu: 'card', quality: null, seasons: null, page: 0, adding: false };
-    await this.#open(ctx, session, 0);
-    if (hints.quality) session.quality = matchQuality(await this.#qualities.allowed(ctx.user, items[0]!.kind), hints.quality);
-    const item = session.items[0]!;
-    if (hints.seasons?.length && item.kind === 'series') {
-      const known = hints.seasons.filter((n) => item.seasons.some((s) => s.number === n && !s.wanted));
-      if (known.length) session.seasons = known;
-    }
+    const session: Session = {
+      items, index: 0, menu: 'list', quality: null, seasons: null, page: 0, adding: false,
+      query: title, named: hints.quality ?? null, wantSeasons: hints.seasons ?? [],
+    };
+    const exact = items.length === 1 ? 0 : items.findIndex((item) => isExactly(item, title));
+    if (exact >= 0) await this.#open(ctx, session, exact);
     const id = this.#store.addSession(from.platform, from.personId, session);
-    return { view: await this.#card(ctx, id, session) };
+    return { view: exact >= 0 ? await this.#card(ctx, id, session) : this.#listView(ctx, id, session) };
   }
 
   /** Looks up every idea, so that only titles that can really be added are shown. null when there are none. */
@@ -86,13 +87,21 @@ export class Cards {
     return { view: this.#listView(ctx, this.#store.addSession(ctx.from.platform, ctx.from.personId, session), session) };
   }
 
-  #listView({ say }: Context, id: string, session: Session): View {
-    session.menu = 'list';
-    session.adding = false;
+  #listView({ say }: Context, id: string, session: Session, page = 0): View {
+    const pages = Math.ceil(session.items.length / RESULTS_PER_PAGE);
+    const at = Math.min(Math.max(page, 0), pages - 1);
+    const first = at * RESULTS_PER_PAGE;
+    Object.assign(session, { menu: 'list', adding: false });
+    const turn: Button[] = [];
+    if (at > 0) turn.push({ label: say('previous'), action: `s:${id}:list:${at - 1}` });
+    if (at < pages - 1) turn.push({ label: say('next'), action: `s:${id}:list:${at + 1}` });
     return {
-      text: say('ideas'),
+      text: session.list ? say('ideas') : say('pickOne', { title: session.query ?? '' }),
+      // Coming back from a card only changes the words, so nothing jumps.
+      ...(session.opened ? { photo: session.items[session.index]!.poster, samePhoto: true } : {}),
       buttons: [
-        ...session.items.map((item, i) => [{ label: `${item.available ? '✅' : item.inLibrary ? '⏳' : item.kind === 'movie' ? '🎬' : '📺'} ${titleOf(item)}`, action: `s:${id}:go:${i}` }]),
+        ...session.items.slice(first, first + RESULTS_PER_PAGE).map((item, i) => [{ label: `${item.available ? '✅' : item.inLibrary ? '⏳' : item.kind === 'movie' ? '🎬' : '📺'} ${titleOf(item)}`, action: `s:${id}:go:${first + i}` }]),
+        ...(turn.length ? [turn] : []),
         [{ label: say('cancel'), action: `s:${id}:x` }],
       ],
     };
@@ -103,7 +112,9 @@ export class Cards {
     const item = session.items[index]!;
     if (!item.complete) session.items[index] = (await this.#library.get(item.kind, item.key, lang)) ?? { ...item, complete: true };
     const opened = session.items[index]!;
-    Object.assign(session, { index, menu: 'card', quality: null, seasons: opened.kind === 'series' && opened.inLibrary ? [] : null, page: 0, adding: false });
+    Object.assign(session, { index, menu: 'card', quality: null, seasons: opened.kind === 'series' && opened.inLibrary ? [] : null, page: 0, adding: false, opened: true });
+    const known = opened.kind === 'series' ? (session.wantSeasons ?? []).filter((n) => opened.seasons.some((s) => s.number === n && !s.wanted)) : [];
+    if (known.length) session.seasons = known;
     if (session.named) session.quality = matchQuality(await this.#qualities.allowed(user, opened.kind), session.named);
   }
 
@@ -133,7 +144,7 @@ export class Cards {
         return card(false);
       }
       case 'card': return card();
-      case 'list': return session.list ? show(this.#listView(ctx, id, session)) : card();
+      case 'list': return show(this.#listView(ctx, id, session, arg ? Number(arg) || 0 : Math.floor(session.index / RESULTS_PER_PAGE)));
       case 'x':
         this.#store.dropSession(id);
         return text(say('cancelled'));
@@ -185,7 +196,7 @@ export class Cards {
           text: say('removeSure', { title: titleOf(item) }),
           photo: item.poster,
           samePhoto: true,
-          buttons: [[{ label: say('removeYes'), action: `s:${id}:rmy` }, { label: say('back'), action: `s:${id}:card` }]],
+          buttons: [[{ label: say('removeYes'), action: `s:${id}:rmy`, tone: 'danger' }, { label: say('back'), action: `s:${id}:card` }]],
         });
       case 'rmy':
         if (!atLeast(user, 'mod')) return { notice: say('notAllowed') };
@@ -274,41 +285,45 @@ export class Cards {
     return session.seasons.map((n) => (n === 0 ? say('specials') : n)).join(', ') || say('noneYet');
   }
 
-  async #card({ user, say }: Context, id: string, session: Session): Promise<View> {
+  async #card({ user, say, lang }: Context, id: string, session: Session): Promise<View> {
     const item = session.items[session.index]!;
-    const total = session.items.length;
-    const facts = [say(item.kind), item.runtime && say('minutes', { n: item.runtime }), total > 1 && say('resultCount', { n: session.index + 1, total })].filter(Boolean).join(' · ');
+    const others = session.items.length - 1;
+    const facts = [
+      item.kind === 'movie' ? '🎬' : '📺',
+      [item.rating && `⭐ ${item.rating.toFixed(1)}`, item.runtime && duration(item.runtime, lang), item.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · ') || say(item.kind),
+    ].join(' ');
     const state = item.available ? say('inLibraryReady') : item.inLibrary ? say('inLibraryWaiting') : '';
-    const act = (label: string, action: string): Button => ({ label, action: `s:${id}:${action}` });
+    const act = (label: string, action: string, tone?: Button['tone']): Button => ({ label, action: `s:${id}:${action}`, ...(tone ? { tone } : {}) });
 
     const buttons: Button[][] = [];
-    const browse: Button[] = [];
-    if (session.index > 0) browse.push(act(say('previous'), `go:${session.index - 1}`));
-    if (session.index < total - 1) browse.push(act(say('next'), `go:${session.index + 1}`));
-    if (browse.length) buttons.push(browse);
-
     const canPickSeasons = item.kind === 'series' && item.seasons.some((s) => !s.wanted);
     if (!item.inLibrary) {
       const allowed = await this.#qualities.allowed(user, item.kind);
       const quality = session.quality ?? this.#qualities.preferred(user, item.kind, allowed);
-      buttons.push([act(quality ? say('addWith', { quality: quality.name }) : say('add'), 'add')]);
-      if (canPickSeasons) buttons.push([act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0')]);
-      if (quality && allowed.length > 1) buttons.push([act(say('changeQuality'), 'ql')]);
+      buttons.push([act(say('add'), 'add', 'main')]);
+      const choices: Button[] = [];
+      if (quality && allowed.length > 1) choices.push(act(`🎞 ${quality.name}`, 'ql'));
+      if (canPickSeasons) choices.push(act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0'));
+      if (choices.length) buttons.push(choices);
     } else {
       if (canPickSeasons) {
-        if (session.seasons?.length) buttons.push([act(say('addSeasons', { seasons: this.#seasonNames(say, session) }), 'add')]);
+        if (session.seasons?.length) buttons.push([act(say('addSeasons', { seasons: this.#seasonNames(say, session) }), 'add', 'main')]);
         buttons.push([act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0')]);
       }
       if (!item.available) buttons.push([act(say('tellMe'), 'w')]);
       if (atLeast(user, 'mod')) buttons.push([act(say('remove'), 'rm')]);
     }
-    const links: Button[] = [];
-    if (item.tmdbId) links.push({ label: 'TMDB', url: `https://www.themoviedb.org/${item.kind === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` });
-    if (item.imdbId) links.push({ label: 'IMDb', url: `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/` });
-    if (links.length) buttons.push(links);
-    buttons.push([act(say(session.list ? 'backToList' : 'cancel'), session.list ? 'list' : 'x')]);
+    const leave = [act(say('cancel'), 'x')];
+    if (session.list) leave.unshift(act(say('backToList'), 'list'));
+    else if (others) leave.unshift(act(say('moreResults', { n: others }), 'list'));
+    buttons.push(leave);
 
-    return { title: titleOf(item), text: [facts, state, item.overview].filter(Boolean).join('\n\n'), photo: item.poster, buttons };
+    const links = [
+      item.trailer && { label: say('trailer'), url: item.trailer },
+      item.imdbId && { label: 'IMDb', url: `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/` },
+      item.tmdbId && { label: 'TMDB', url: `https://www.themoviedb.org/${item.kind === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` },
+    ].filter((link) => !!link);
+    return { title: titleOf(item), text: [facts, state].filter(Boolean).join('\n'), details: item.overview, links, photo: item.poster, buttons };
   }
 }
 

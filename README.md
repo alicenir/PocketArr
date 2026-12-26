@@ -4,7 +4,7 @@ Your media server in your pocket. Ask for movies and shows from Radarr and Sonar
 
 **Status: first version.** In use with Telegram, Radarr, Sonarr and Seerr. Discord, WhatsApp through Meta and Claude are tested only against pretend servers so far.
 
-- Search with posters, pick seasons and quality, and save your own default quality
+- Pick from a list or go straight to a card with poster, rating and trailer. Choose seasons and quality, and save your own default
 - Optional, with a Claude API key: describe a title you forgot, or ask for ideas such as *five great mafia movies*
 - "Ready to watch" alerts, season by season
 - Admin approval, weekly limits, and roles for admins, moderators and members

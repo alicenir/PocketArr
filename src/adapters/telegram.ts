@@ -12,12 +12,18 @@ const cut = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max
 /** Telegram counts the length without the tags, so cut first and add them after. */
 export function toHtml(view: View, limit: number): string {
   const title = view.title ? cut(view.title, 200) : '';
-  const body = cut(view.text, limit - title.length - 2);
-  return `${title ? `<b>${escape(title)}</b>\n\n` : ''}${escape(body)}`;
+  const links = (view.links ?? []).map((l) => l.label).join(' · ');
+  const body = cut(view.text, limit - title.length - links.length - 6);
+  const details = cut(view.details ?? '', Math.max(limit - title.length - links.length - body.length - 6, 0));
+  return [
+    `${title ? `<b>${escape(title)}</b>${view.details === undefined ? '\n\n' : '\n'}` : ''}${escape(body)}`,
+    details && `<blockquote expandable>${escape(details)}</blockquote>`,
+    links && view.links!.map((l) => `<a href="${escape(l.url).replace(/"/g, '&quot;')}">${escape(l.label)}</a>`).join(' · '),
+  ].filter(Boolean).join('\n\n');
 }
 
 function keyboard(view: View): InlineKeyboard {
-  return new InlineKeyboard((view.buttons ?? []).map((row) => row.map((b) => (b.url ? { text: b.label, url: b.url } : { text: b.label, callback_data: b.action ?? 'none' }))));
+  return new InlineKeyboard((view.buttons ?? []).map((row) => row.map((b) => (b.url ? { text: b.label, url: b.url } : { text: b.label, callback_data: b.action ?? 'none', ...(b.tone ? { style: b.tone === 'main' ? 'primary' as const : 'danger' as const } : {}) }))));
 }
 
 const unchanged = (error: unknown) => error instanceof GrammyError && error.description.includes('message is not modified');

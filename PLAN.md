@@ -10,7 +10,7 @@ Status: all five steps below are built and tested against pretend servers. Not y
 - Comes with detailed instructions for connecting each app: [docs/CONNECT.md](docs/CONNECT.md).
 - Quality can be chosen for each request, and one can be saved as the default.
 - Separate default quality for movies and for shows, set by each person.
-- With a default saved, Add uses it right away. A "Change quality" button covers exceptions.
+- With a default saved, "Get it" uses it right away. The button with the quality on it covers exceptions.
 - The admin chooses which qualities other people can pick.
 - New TypeScript code in one Docker container: a shared core with a small adapter per chat app.
 - People join with a one-time invite code instead of a shared password, and can link their other chat apps.

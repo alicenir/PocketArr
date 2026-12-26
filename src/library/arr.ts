@@ -24,6 +24,10 @@ interface ArrItem {
   tmdbId?: number;
   tvdbId?: number;
   imdbId?: string;
+  genres?: string[];
+  /** Radarr has one for each site, Sonarr only one. */
+  ratings?: { value?: number; imdb?: { value: number }; tmdb?: { value: number } };
+  youTubeTrailerId?: string;
   hasFile?: boolean;
   monitored?: boolean;
   seasons?: ArrSeason[];
@@ -49,6 +53,9 @@ function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
     poster: raw.remotePoster || raw.images?.find((i) => i.coverType === 'poster')?.remoteUrl,
     tmdbId: raw.tmdbId || undefined,
     imdbId: raw.imdbId || undefined,
+    rating: raw.ratings?.imdb?.value || raw.ratings?.tmdb?.value || raw.ratings?.value || undefined,
+    genres: raw.genres ?? [],
+    trailer: raw.youTubeTrailerId ? `https://www.youtube.com/watch?v=${encodeURIComponent(raw.youTubeTrailerId)}` : undefined,
     inLibrary: !!raw.id,
     available: kind === 'movie' ? !!raw.hasFile : wanted.length > 0 && wanted.every((s) => s.available),
     seasons,

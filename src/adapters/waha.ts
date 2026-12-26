@@ -41,7 +41,8 @@ export class Waha implements Transport {
       if (this.#socket?.readyState !== WebSocket.OPEN) await this.#connect(receive).catch((error: Error) => this.#log(`WhatsApp: ${error.message}, trying again`));
       if (!this.#stopped) this.#timer = setTimeout(round, this.#checkEvery);
     };
-    this.#timer = setTimeout(round, this.#checkEvery);
+    // It may have been stopped while it was connecting.
+    if (!this.#stopped) this.#timer = setTimeout(round, this.#checkEvery);
   }
 
   /** Says in the log when the phone needs attention. */
