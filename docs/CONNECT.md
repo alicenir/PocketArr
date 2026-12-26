@@ -103,44 +103,46 @@ WhatsApp Web does.
 **You need** a spare phone number that can receive an SMS or call, a phone with WhatsApp registered to that number,
 and [Docker](https://docs.docker.com/get-docker/).
 
-1. Open PowerShell in an empty folder for WAHA and create its passwords:
+WAHA is already part of PocketArr's `docker-compose.yml`. You only switch it on.
+
+1. Make two random texts, one for the key and one for the password. Run this twice:
 
    ```powershell
-   docker run --rm -v "${PWD}:/app/env" devlikeapro/waha init-waha /app/env
+   [guid]::NewGuid().ToString('N')
    ```
 
-   It creates a `.env` file and shows a dashboard **username**, **password** and **API key**.
-
-2. Start WAHA:
-
-   ```powershell
-   docker run -d --restart unless-stopped --env-file "${PWD}/.env" -v "${PWD}/sessions:/app/.sessions" -p 127.0.0.1:3000:3000 --name waha devlikeapro/waha
-   ```
-
-   `127.0.0.1` keeps it reachable from this computer only. Don't open this port to the internet:
-   anyone who gets in can send messages as that number.
-
-3. Open <http://localhost:3000/dashboard>, sign in with the username and password, then enter the API key.
-4. Start the session named **default** and wait until it says `SCAN_QR`. Press the camera icon to see the QR code.
-   If it says *Click to reload QR*, stop the session and start it again.
-5. On the spare phone, open WhatsApp and find **Linked devices** (Android: three-dot menu; iPhone: Settings).
-   Tap **Link a device** and scan the code.
-6. The session changes to `WORKING`.
-7. Put these in **PocketArr's** `.env`. The key is `WAHA_API_KEY` from WAHA's own `.env`:
+2. Put these in `.env`:
 
    ```
    WHATSAPP_MODE=waha
-   WAHA_URL=http://host.docker.internal:3000
-   WAHA_API_KEY=your-waha-key
+   COMPOSE_PROFILES=whatsapp
+   WAHA_URL=http://waha:3000
+   WAHA_API_KEY=your-first-random-text
+   WAHA_DASHBOARD_PASSWORD=your-second-random-text
    ```
 
-8. Restart PocketArr. From your own phone, send your admin code to the spare number. It should answer.
+   On a Raspberry Pi or another ARM computer, also add `WAHA_IMAGE=devlikeapro/waha:arm`.
+
+3. Start it. The first time takes a while, because WAHA is a large download:
+
+   ```powershell
+   docker compose up -d
+   ```
+
+4. Open <http://localhost:3000/dashboard>. Sign in as `admin` with your dashboard password, then enter the API key.
+   This page only opens on the computer that runs PocketArr. Don't open port 3000 to the internet:
+   anyone who gets in can send messages as that number.
+5. Find the session named **default** and wait until it says `SCAN_QR`. Press the camera icon to see the QR code.
+   If it says *Click to reload QR*, stop the session and start it again.
+6. On the spare phone, open WhatsApp and find **Linked devices** (Android: three-dot menu; iPhone: Settings).
+   Tap **Link a device** and scan the code.
+7. The session changes to `WORKING`. From your own phone, send your admin code to the spare number. It should answer.
 
 The bot stays silent to people without a code, so friends who write to that number by mistake don't get a robot.
 It also ignores groups.
 
 Keep WhatsApp installed and signed in on the spare phone. If the bot goes quiet, look at the dashboard first:
-if the session isn't `WORKING`, repeat steps 4 and 5.
+if the session isn't `WORKING`, repeat steps 5 and 6.
 
 ## WhatsApp, option B: Meta's official service
 

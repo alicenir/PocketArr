@@ -15,23 +15,17 @@ Your media server in your pocket. Ask for movies and shows from Radarr and Sonar
 
 You need [Docker](https://docs.docker.com/get-docker/), and Radarr, Sonarr or Seerr.
 
-1. Download this project and open PowerShell in its folder.
-2. Make your settings file:
-
-   ```powershell
-   Copy-Item .env.example .env
-   ```
-
-3. Open `.env` and fill in the address and API key of Radarr and Sonarr (**Settings → General** in each), or of Seerr.
+1. Make an empty folder and put two files from this project in it: `docker-compose.yml`, and `.env.example` renamed to `.env`.
+2. Open `.env` and fill in the address and API key of Radarr and Sonarr (**Settings → General** in each), or of Seerr.
    Keep `host.docker.internal` if they run on this computer.
-4. Connect at least one chat app with the [connection guide](docs/CONNECT.md).
-5. Start it:
+3. Connect at least one chat app with the [connection guide](docs/CONNECT.md).
+4. Open PowerShell in the folder and start it:
 
    ```powershell
-   docker compose up -d --build
+   docker compose up -d
    ```
 
-6. Get your admin code from the log and send it to your bot:
+5. Get your admin code from the log and send it to your bot:
 
    ```powershell
    docker compose logs pocketarr
@@ -39,12 +33,38 @@ You need [Docker](https://docs.docker.com/get-docker/), and Radarr, Sonarr or Se
 
 If a setting is missing or wrong, the log names it.
 
+**While the image is private,** Docker needs to sign in once before step 4. Make a GitHub token (classic) with only the
+`read:packages` permission, run this, and enter the token as the password:
+
+```powershell
+docker login ghcr.io -u your-github-name
+```
+
+**To update:**
+
+```powershell
+docker compose pull
+```
+
+```powershell
+docker compose up -d
+```
+
+**To build the image yourself** instead of downloading it, get the whole project and run:
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+```
+
 To run it without Docker, install Node.js 24 or later, then run `npm ci` and `npm start`. In `.env`, write `localhost` instead of
 `host.docker.internal`.
 
 **Backup:** everything PocketArr remembers is in one database, in the Docker volume `pocketarr` (or the `data` folder without Docker).
 
 ## Development
+
+GitHub tests every pull request and checks that the image starts. Changes on `main` are published as the `latest` image,
+and a tag such as `v0.1.0` as that version.
 
 ```powershell
 npm ci
