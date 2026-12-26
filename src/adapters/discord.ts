@@ -115,6 +115,8 @@ export class Discord {
     this.#log(`Discord: connected as ${client.user.username}`);
   }
 
+  get problem(): string | null { return this.client.isReady() ? null : 'no connection to Discord right now'; }
+
   async stop(): Promise<void> { await this.client.destroy(); }
 
   async #guard(work: () => Promise<void>): Promise<void> {

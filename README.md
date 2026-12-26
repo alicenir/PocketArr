@@ -9,36 +9,42 @@ Your media server in your pocket. Ask for movies and shows from Radarr and Sonar
 - Admin approval, weekly limits, and roles for admins, moderators and members
 - One profile per person across all three apps
 - Plain sentences: *season 2 of Severance in 4K*
+- A setup page in the browser, with a test for every connection
 - English, Hebrew, Arabic, Russian and Spanish
 
 ## Install
 
 You need [Docker](https://docs.docker.com/get-docker/), and Radarr, Sonarr or Seerr.
 
-1. Make an empty folder and put two files from this project in it: `docker-compose.yml`, and `.env.example` renamed to `.env`.
-2. Open `.env` and fill in the address and API key of Radarr and Sonarr (**Settings → General** in each), or of Seerr.
-   Keep `host.docker.internal` if they run on this computer.
-3. Connect at least one chat app with the [connection guide](docs/CONNECT.md).
-4. Open PowerShell in the folder and start it:
+Using Portainer? Follow the [Portainer steps](docs/PORTAINER.md) instead.
+
+1. Put `docker-compose.yml` from this project in an empty folder.
+2. Open PowerShell in that folder and start PocketArr:
 
    ```powershell
    docker compose up -d
    ```
 
-5. Get your admin code from the log and send it to your bot:
+3. Look at the log. It shows a code for the setup page:
 
    ```powershell
    docker compose logs pocketarr
    ```
 
-If a setting is missing or wrong, the log names it.
+4. Open <http://localhost:8485>, enter the code and choose a password.
+5. Fill in Radarr and Sonarr (or Seerr) and at least one chat app, press **Test** on each, then **Save**.
+   The [connection guide](docs/CONNECT.md) shows where to get each key and token.
+6. **Status** at the top now shows an admin code. Send it to your bot.
 
-**If Docker says access to the image is denied,** the image is still private and you need to sign in once. Make a GitHub token (classic) with only the
-`read:packages` permission, run this, and enter the token as the password:
+### The setup page
 
-```powershell
-docker login ghcr.io -u your-github-name
-```
+- It shows whether each server and chat app is connected, and what is wrong if one isn't.
+- Only the computer that runs PocketArr can open it. To use it from other devices at home, remove `127.0.0.1:` from the
+  `8485` line in `docker-compose.yml`. **Never open it to the internet:** it can change all your keys and has no HTTPS.
+- Saved keys are never shown again, only replaced. They are stored unencrypted in PocketArr's database, so keep backups private.
+- **Forgot the password?** Add `PAGE_PASSWORD=a-new-password` to a file named `.env` next to `docker-compose.yml`, and run
+  `docker compose up -d` again.
+- You can also put any setting in `.env`, see `.env.example`. Those win over the page.
 
 **To update:**
 
@@ -56,8 +62,8 @@ docker compose up -d
 docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
 ```
 
-To run it without Docker, install Node.js 24 or later, then run `npm ci` and `npm start`. In `.env`, write `localhost` instead of
-`host.docker.internal`.
+To run it without Docker, install Node.js 24 or later, then run `npm ci` and `npm start`. Use `localhost` instead of
+`host.docker.internal` in addresses.
 
 **Backup:** everything PocketArr remembers is in one database, in the Docker volume `pocketarr` (or the `data` folder without Docker).
 
@@ -82,5 +88,7 @@ npm run typecheck
 - `src/core`: what the bot answers, the same for every app
 - `src/adapters`: one file per chat app
 - `src/lang`: one file per language
+- `src/page`: the setup page
+- `src/runtime.ts`: starts the bot, and starts it again when settings change
 
 See the [plan](PLAN.md) for decisions and what is left.

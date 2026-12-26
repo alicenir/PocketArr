@@ -1,4 +1,4 @@
-import { mkdirSync } from 'node:fs';
+import { chmodSync, mkdirSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { dirname } from 'node:path';
 import { DatabaseSync, type SQLInputValue } from 'node:sqlite';
@@ -50,6 +50,8 @@ export class Store {
   constructor(file: string) {
     if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
     this.db = new DatabaseSync(file);
+    // It may hold keys and tokens, so only the owner may read it.
+    if (file !== ':memory:') chmodSync(file, 0o600);
     this.db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
     const { user_version: version } = this.db.prepare('PRAGMA user_version').get() as { user_version: number };
     MIGRATIONS.slice(version).forEach((sql, i) => {

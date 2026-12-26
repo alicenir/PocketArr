@@ -24,27 +24,15 @@ You can connect one app, two, or all three.
 
 First install PocketArr as described in the [README](../README.md).
 
-Tokens and keys go in the file named `.env` in the PocketArr folder. **Treat each one like a password:**
-never post it in a chat, a screenshot or on GitHub.
-
-After every change to `.env`, restart PocketArr:
-
-```powershell
-docker compose up -d
-```
+Tokens and keys go on PocketArr's **setup page**, <http://localhost:8485>. Press **Test**, then **Save**.
+**Treat each one like a password:** never post it in a chat, a screenshot or on GitHub.
 
 ## Becoming the admin
 
 Connect at least one app below, then:
 
-1. Look at PocketArr's log:
-
-   ```powershell
-   docker compose logs pocketarr
-   ```
-
-2. Find the line `Send this code to your bot within 24 hours to become the admin`, with a code of 8 characters.
-3. Send that code to your bot in a private chat (in Discord: `/join` and the code).
+1. On the setup page, **Status** shows a code of 8 characters. It is also in PocketArr's log.
+2. Send that code to your bot in a private chat (in Discord: `/join` and the code).
 
 The code works once. If it is too old, restart PocketArr and it makes a new one.
 
@@ -55,18 +43,13 @@ The code works once. If it is too old, restart PocketArr and it makes a new one.
 3. Send a **name**. This is what people see, for example `Our Movies`.
 4. Send a **username**. It must be unique and end in `bot`, for example `cohen_movies_bot`.
 5. BotFather replies with a **token**. It looks like `4839574812:AAFD39kkdpWt3ywyRZergyOLMaJhac60qc`.
-6. Put it in `.env`:
-
-   ```
-   TELEGRAM_BOT_TOKEN=your-token
-   ```
-
-7. Restart PocketArr, open your bot in Telegram and press **Start**. It should ask for a code.
+6. On the setup page, paste it under **Telegram**. Press **Test**, then **Save**.
+7. Press **Open the bot** next to the test result, then **Start** in Telegram. It should ask for a code.
 
 **To use it in a group:** open the group, choose **Add members** and pick your bot. Leave BotFather's *privacy mode* on:
 the bot then sees commands meant for it, not the group's whole conversation.
 
-**If the token leaks:** send `/revoke` to BotFather, pick the bot, and put the new token in `.env`.
+**If the token leaks:** send `/revoke` to BotFather, pick the bot, and put the new token on the setup page.
 
 ## Discord
 
@@ -84,13 +67,8 @@ You need a Discord server where you have the **Manage Server** permission. Creat
    - In the **Permissions** menu that appears, add **Send Messages** and **Embed Links**.
    - Save the changes.
 6. Copy the **Install Link**, open it in your browser, choose **Add to server**, pick your server and approve.
-7. Put the token in `.env`:
-
-   ```
-   DISCORD_BOT_TOKEN=your-token
-   ```
-
-8. Restart PocketArr. In your server, type `/`. PocketArr's commands should be in the list.
+7. On the setup page, paste the token under **Discord**. Press **Test**, then **Save**.
+8. In your server, type `/`. PocketArr's commands should be in the list.
 
 ## WhatsApp, option A: QR code (suggested for home use)
 
@@ -104,21 +82,21 @@ WhatsApp Web does.
 and [Docker](https://docs.docker.com/get-docker/).
 
 WAHA is already part of PocketArr's `docker-compose.yml`. You only switch it on.
+In Portainer, use the WhatsApp file from the [Portainer steps](PORTAINER.md) and go on at step 4.
 
-1. Make two random texts, one for the key and one for the password. Run this twice:
+1. Make up a long random text for the key. This makes one for you:
 
    ```powershell
    [guid]::NewGuid().ToString('N')
    ```
 
-2. Put these in `.env`:
+2. Make a file named `.env` next to `docker-compose.yml`, or add to the one you have:
 
    ```
-   WHATSAPP_MODE=waha
    COMPOSE_PROFILES=whatsapp
+   WHATSAPP_MODE=waha
    WAHA_URL=http://waha:3000
-   WAHA_API_KEY=your-first-random-text
-   WAHA_DASHBOARD_PASSWORD=your-second-random-text
+   WAHA_API_KEY=your-random-text
    ```
 
    On a Raspberry Pi or another ARM computer, also add `WAHA_IMAGE=devlikeapro/waha:arm`.
@@ -129,20 +107,17 @@ WAHA is already part of PocketArr's `docker-compose.yml`. You only switch it on.
    docker compose up -d
    ```
 
-4. Open <http://localhost:3000/dashboard>. Sign in as `admin` with your dashboard password, then enter the API key.
-   This page only opens on the computer that runs PocketArr. Don't open port 3000 to the internet:
-   anyone who gets in can send messages as that number.
-5. Find the session named **default** and wait until it says `SCAN_QR`. Press the camera icon to see the QR code.
-   If it says *Click to reload QR*, stop the session and start it again.
-6. On the spare phone, open WhatsApp and find **Linked devices** (Android: three-dot menu; iPhone: Settings).
+4. Open the setup page. **Status** shows a QR code. If it says the last code ran out, press **Get a new QR code**.
+5. On the spare phone, open WhatsApp and find **Linked devices** (Android: three-dot menu; iPhone: Settings).
    Tap **Link a device** and scan the code.
-7. The session changes to `WORKING`. From your own phone, send your admin code to the spare number. It should answer.
+6. After a moment, Status says that the phone is connected. From your own phone, send your admin code to the spare number.
+   It should answer.
 
 The bot stays silent to people without a code, so friends who write to that number by mistake don't get a robot.
 It also ignores groups.
 
-Keep WhatsApp installed and signed in on the spare phone. If the bot goes quiet, look at the dashboard first:
-if the session isn't `WORKING`, repeat steps 5 and 6.
+Keep WhatsApp installed and signed in on the spare phone. If the bot goes quiet, look at the setup page first:
+if the phone isn't linked, repeat steps 4 and 5.
 
 ## WhatsApp, option B: Meta's official service
 
@@ -163,18 +138,10 @@ This follows WhatsApp's rules, but takes more work. Pick it if a ban would be a 
    A 60-day token stops working after 60 days, so set a reminder to replace it.
 6. In the App Dashboard, open **App settings**, then **Basic**, and copy the **App secret**. PocketArr uses it to check that
    messages really come from Meta.
-7. Put these in `.env`, making up a long random text for the verify token:
-
-   ```
-   WHATSAPP_MODE=cloud
-   WHATSAPP_PHONE_NUMBER_ID=your-phone-number-id
-   WHATSAPP_ACCESS_TOKEN=your-token
-   WHATSAPP_VERIFY_TOKEN=your-random-text
-   WHATSAPP_APP_SECRET=your-app-secret
-   ```
-
-8. Restart PocketArr. It listens on port 8484 of this computer only, so point your HTTPS address (a reverse proxy or tunnel)
-   at `http://localhost:8484`. Only the path `/webhooks/whatsapp` has to be public.
+7. On the setup page, open **WhatsApp** and choose **Meta's official service**. Fill in the phone number ID, access token and
+   app secret, and make up a long random text for the verify token. Press **Test**, then **Save**.
+8. PocketArr listens for Meta on port 8484 of this computer only, so point your HTTPS address (a reverse proxy or tunnel)
+   at `http://localhost:8484`. Only the path `/webhooks/whatsapp` has to be public. Never do this for port 8485, the setup page.
 9. In the app's WhatsApp **Configuration** page, set the webhook address to
    `https://your-address/webhooks/whatsapp`, enter the same random text as the verify token, and subscribe to **messages**.
 10. Send your admin code to the bot's number. It should answer.
@@ -182,7 +149,7 @@ This follows WhatsApp's rules, but takes more work. Pick it if a ban would be a 
 **Costs:** each number gets 1,000 free replies a month. After that Meta charges per message, and stops delivering
 if there is no payment method. A "ready to watch" alert sent more than 24 hours after the person last wrote
 needs a message template approved by Meta, and is charged. Create one with a single variable, for example `News from PocketArr: {{1}}.`,
-and put its name in `WHATSAPP_TEMPLATE` and its language in `WHATSAPP_TEMPLATE_LANGUAGE`. Without a template, such an alert goes
+and put its name and language on the setup page. Without a template, such an alert goes
 to the person's other apps, or is dropped after about 10 tries. See [Meta's prices](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing).
 
 ## Inviting people
@@ -209,11 +176,7 @@ On WhatsApp, leave out the slash.
 ## Optional: smarter understanding
 
 PocketArr understands sentences such as *season 2 of Severance in 4K* by itself. With an Anthropic API key it can also handle
-descriptions, such as *the one where he is stuck on Mars*. Put a key from the [Claude Console](https://platform.claude.com) in `.env`:
-
-```
-ANTHROPIC_API_KEY=your-key
-```
+descriptions, such as *the one where he is stuck on Mars*. Put a key from the [Claude Console](https://platform.claude.com) on the setup page, under **Claude**.
 
 - Anthropic charges for this. Claude is only asked when the message isn't simply a title, at most 100 times a day per person.
 - Only the text of the message is sent, never the person's name or number.
@@ -287,12 +250,12 @@ Change it with `/language`.
 
 | What you see | What to try |
 |---|---|
-| The bot never answers | Check that PocketArr is running, and that the token was copied whole, without spaces |
+| The bot never answers | Open the setup page. Status shows which app or server isn't connected |
 | Any app: "The media server isn't answering" | Check the Radarr, Sonarr or Seerr address and key. The log says which one fails when PocketArr starts |
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |
 | Discord: no alerts | Allow direct messages from server members |
 | WhatsApp: no answer at all | You need to send your invite code first |
-| WhatsApp QR code: it stopped answering | Open the WAHA dashboard and scan the code again if it isn't `WORKING` |
+| WhatsApp QR code: it stopped answering | Open the setup page and scan the code again if the phone isn't linked |
 | WhatsApp official: it stopped answering | The token may have expired, or the free replies are used up with no payment method |
 | "This code isn't valid" | Codes work once. Ask for a new one |

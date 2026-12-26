@@ -31,8 +31,8 @@ Status: all five steps below are built and tested against pretend servers. Not y
 ### Still to do
 
 - Try it with real Telegram, Discord, WhatsApp, Radarr, Sonarr and Seerr.
-- Build and run the Docker image once. GitHub does this on the first pull request.
-- After the first publish, check that the image is public like the repo.
+- Try the Portainer files in Portainer.
+- Maybe: manage people, invites and requests on the setup page. Chat covers this today.
 - Have native speakers read the Hebrew, Arabic, Russian and Spanish texts.
 
 ### WhatsApp connection

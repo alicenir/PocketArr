@@ -5,7 +5,6 @@ import { languages } from './lang/index.ts';
 import type { ArrConfig } from './library/arr.ts';
 
 export interface Config {
-  dataFile: string;
   language: string;
   checkSeconds: number;
   radarr?: ArrConfig;
@@ -15,12 +14,21 @@ export interface Config {
   discord?: { token: string };
   waha?: WahaConfig;
   cloud?: CloudConfig;
-  port: number;
   ai?: AiConfig;
 }
 
+export class ConfigError extends Error {
+  readonly problems: string[];
+  constructor(problems: string[]) {
+    super(`Please fix these settings:\n- ${problems.join('\n- ')}`);
+    this.problems = problems;
+  }
+}
+
+export type Env = Record<string, string | undefined>;
+
 /** Reads the settings and explains every mistake at once, by the setting's name. */
-export function readConfig(env: Record<string, string | undefined>): Config {
+export function readConfig(env: Env): Config {
   const problems: string[] = [];
   const get = (name: string) => env[name]?.trim() || undefined;
 
@@ -63,19 +71,14 @@ export function readConfig(env: Record<string, string | undefined>): Config {
   const checkSeconds = Number(get('CHECK_SECONDS') ?? 60);
   if (!(checkSeconds >= 10)) problems.push('CHECK_SECONDS must be a number, 10 or more');
 
-  const port = Number(get('PORT') ?? 8484);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) problems.push('PORT must be a number from 1 to 65535');
-
   const language = get('DEFAULT_LANGUAGE') ?? 'en';
   if (!(language in languages)) problems.push(`DEFAULT_LANGUAGE must be one of: ${Object.keys(languages).join(', ')}`);
   const aiKey = get('ANTHROPIC_API_KEY');
 
-  if (problems.length) throw new Error(`Please fix these settings:\n- ${problems.join('\n- ')}`);
+  if (problems.length) throw new ConfigError(problems);
   return {
-    dataFile: `${get('DATA_DIR') ?? './data'}/pocketarr.db`,
     language,
     checkSeconds,
-    port,
     ...(radarr && { radarr }),
     ...(sonarr && { sonarr }),
     ...(seerr && { seerr }),

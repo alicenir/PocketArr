@@ -1,0 +1,183 @@
+import { Cloud } from './adapters/cloud.ts';
+import { Discord } from './adapters/discord.ts';
+import { Telegram } from './adapters/telegram.ts';
+import { Waha } from './adapters/waha.ts';
+import type { Web } from './adapters/web.ts';
+import { WhatsApp } from './adapters/whatsapp.ts';
+import { ConfigError, readConfig, type Config, type Env } from './config.ts';
+import { Ai } from './core/ai.ts';
+import { Engine } from './core/engine.ts';
+import type { Store } from './core/store.ts';
+import { ArrLibrary } from './library/arr.ts';
+import { SeerrLibrary } from './library/seerr.ts';
+
+const CODE_LIFE = 23 * 3_600_000;
+
+interface App { start(): Promise<void>; stop(): Promise<void>; readonly problem?: string | null }
+export type AppName = 'telegram' | 'discord' | 'whatsapp';
+
+interface Running {
+  engine: Engine;
+  watcher: { stop(): void };
+  stopped: AbortController;
+  apps: Map<AppName, { app: App | null; problem: string | null }>;
+  loops: Promise<void>[];
+}
+
+/** The bot itself. Can start again with other settings while the setup page stays open. */
+export class Runtime {
+  readonly store: Store;
+  readonly #web: Web;
+  readonly #env: Env;
+  readonly #log: (message: string) => void;
+  #running: Running | null = null;
+  #work: Promise<unknown> = Promise.resolve();
+  #adminCode = { value: '', made: 0 };
+  /** What has to be fixed before the bot can start. */
+  problems: string[] = [];
+
+  constructor(store: Store, web: Web, env: Env, log: (message: string) => void) {
+    this.store = store;
+    this.#web = web;
+    this.#env = env;
+    this.#log = log;
+  }
+
+  get isRunning(): boolean { return this.#running !== null; }
+
+  saved(): Record<string, string> { return this.store.setting<Record<string, string>>('config', {}); }
+  /** Set outside the page, in .env or Portainer. Those win, so nobody wonders why a change there does nothing. */
+  isFixed(name: string): boolean { return !!this.#env[name]?.trim(); }
+  settings(saved = this.saved()): Env {
+    return { ...saved, ...Object.fromEntries(Object.entries(this.#env).filter(([, value]) => value?.trim())) };
+  }
+
+  /** Saves and starts again. Settings that would stop a working bot are refused. Returns what is wrong. */
+  save(changes: Record<string, string | null>): Promise<{ saved: boolean; problems: string[] }> {
+    return this.#inOrder(async () => {
+      const next = this.saved();
+      for (const [name, value] of Object.entries(changes)) {
+        if (this.isFixed(name)) continue;
+        if (value) next[name] = value;
+        else delete next[name];
+      }
+      const problems = check(this.settings(next));
+      if (problems.length && this.#running) return { saved: false, problems };
+      this.store.setSetting('config', next);
+      await this.#restart();
+      return { saved: true, problems };
+    });
+  }
+
+  start(): Promise<void> { return this.#inOrder(() => this.#restart()); }
+  stop(): Promise<void> { return this.#inOrder(() => this.#stop()); }
+
+  #inOrder<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.#work.then(work, work);
+    this.#work = next.catch(() => {});
+    return next;
+  }
+
+  async #restart(): Promise<void> {
+    await this.#stop();
+    let config: Config;
+    try {
+      config = readConfig(this.settings());
+      this.problems = [];
+    } catch (error) {
+      if (!(error instanceof ConfigError)) throw error;
+      this.problems = error.problems;
+      this.#log(error.message);
+      return;
+    }
+    const arr = new ArrLibrary(config.radarr, config.sonarr);
+    const library = config.seerr ? new SeerrLibrary(config.seerr, arr) : arr;
+    const engine = new Engine(this.store, library, { defaultLanguage: config.language, log: this.#log, ai: config.ai && new Ai(config.ai, this.#log) });
+    for (const kind of library.kinds()) {
+      library.qualities(kind).then(
+        (found) => this.#log(`${kind}: connected, ${found.length} qualities`),
+        (error: Error) => this.#log(`${kind}: ${error.message}`),
+      );
+    }
+    const running: Running = { engine, watcher: engine.watchLibrary(config.checkSeconds), stopped: new AbortController(), apps: new Map(), loops: [] };
+    this.#running = running;
+    const log = this.#log;
+    const { telegram, discord, waha, cloud } = config;
+    if (telegram) this.#connect(running, 'telegram', () => new Telegram(engine, telegram.token, { log }));
+    if (discord) this.#connect(running, 'discord', () => new Discord(engine, discord.token, { log }));
+    if (waha) this.#connect(running, 'whatsapp', () => new WhatsApp(engine, new Waha(waha, log), log));
+    if (cloud) this.#connect(running, 'whatsapp', () => new WhatsApp(engine, new Cloud(cloud, this.#web, log), log));
+    const code = this.adminCode();
+    if (code) log(`No admin yet. Send this code to your bot within 24 hours to become the admin: ${code}`);
+  }
+
+  #connect(running: Running, name: AppName, make: () => App): void {
+    const state: { app: App | null; problem: string | null } = { app: null, problem: null };
+    running.apps.set(name, state);
+    running.loops.push(this.#keepTrying(running.stopped.signal, name, state, make));
+  }
+
+  /** One app with a wrong token or no connection must not stop the others. */
+  async #keepTrying(stopped: AbortSignal, name: AppName, state: { app: App | null; problem: string | null }, make: () => App): Promise<void> {
+    for (let wait = 10; !stopped.aborted; wait = Math.min(wait * 2, 600)) {
+      const app = make();
+      try {
+        await Promise.race([app.start(), new Promise((_done, failed) => { stopped.addEventListener('abort', () => failed(new Error('stopped')), { once: true }); })]);
+        state.app = app;
+        state.problem = null;
+        return;
+      } catch (error) {
+        await quickly(app.stop());
+        if (stopped.aborted) return;
+        state.problem = (error as Error).message;
+        this.#log(`${name} could not start, next try in ${wait} seconds: ${state.problem}`);
+      }
+      await new Promise<void>((again) => {
+        const timer = setTimeout(again, wait * 1000);
+        stopped.addEventListener('abort', () => { clearTimeout(timer); again(); }, { once: true });
+      });
+    }
+  }
+
+  async #stop(): Promise<void> {
+    const running = this.#running;
+    if (!running) return;
+    this.#running = null;
+    running.watcher.stop();
+    running.stopped.abort();
+    await Promise.all(running.loops);
+    await Promise.all([...running.apps.values()].map(({ app }) => app && quickly(app.stop())));
+  }
+
+  /** null while everything is fine. */
+  appProblem(name: AppName): string | null {
+    const state = this.#running?.apps.get(name);
+    if (!state) return 'not started';
+    if (!state.app) return state.problem ?? 'connecting';
+    return state.app.problem ?? null;
+  }
+
+  /** The code for the first admin, or null when there is one. */
+  adminCode(): string | null {
+    if (this.store.admins() || !this.#running) return null;
+    if (this.#adminCode.made < Date.now() - CODE_LIFE) this.#adminCode = { value: this.#running.engine.adminCode() ?? '', made: Date.now() };
+    return this.#adminCode.value;
+  }
+}
+
+function check(env: Env): string[] {
+  try {
+    readConfig(env);
+    return [];
+  } catch (error) {
+    if (error instanceof ConfigError) return error.problems;
+    throw error;
+  }
+}
+
+/** Never let an app that hangs hold up everything else. */
+async function quickly(work: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  await Promise.race([work.catch(() => {}), new Promise<void>((done) => { timer = setTimeout(done, 5000); })]);
+  clearTimeout(timer);
+}
