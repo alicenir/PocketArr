@@ -42,6 +42,9 @@ export interface QueueItem {
   title: string;
   season?: number | undefined;
   percent: number;
+  /** In bytes. 0 while it is unknown. */
+  size: number;
+  left: number;
   /** Unknown while it waits, or when it is almost done. */
   minutesLeft?: number | undefined;
 }

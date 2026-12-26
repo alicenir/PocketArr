@@ -144,6 +144,7 @@ export const en = {
   queueTitle: 'Downloading now',
   queueEmpty: 'Nothing is downloading.',
   queueNone: "I can't see the downloads on this server.",
+  sizeLeft: '{left} of {size} left',
   timeLeft: '{time} left',
   refresh: '🔄 Refresh',
 

@@ -134,6 +134,7 @@ export const es: Strings = {
   queueTitle: 'Descargando ahora',
   queueEmpty: 'No se está descargando nada.',
   queueNone: 'No puedo ver las descargas de este servidor.',
+  sizeLeft: 'quedan {left} de {size}',
   timeLeft: 'quedan {time}',
   refresh: '🔄 Actualizar',
 

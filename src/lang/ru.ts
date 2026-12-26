@@ -134,6 +134,7 @@ export const ru: Strings = {
   queueTitle: 'Сейчас скачивается',
   queueEmpty: 'Ничего не скачивается.',
   queueNone: 'На этом сервере я не вижу загрузок.',
+  sizeLeft: 'осталось {left} из {size}',
   timeLeft: 'осталось {time}',
   refresh: '🔄 Обновить',
 

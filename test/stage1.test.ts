@@ -241,21 +241,21 @@ describe('searching and adding', () => {
   });
 
   it('shows the queue', async () => {
-    assert.equal(await w.admin.send('/queue'), '🎬 Dune\n🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 75%\n⏱ 10 min left');
+    assert.equal(await w.admin.send('/queue'), '🎬 Dune\n🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 75%\n💾 2 GB of 8 GB left\n⏱ 10 min left');
     assert.match(await w.admin.press('Refresh'), /Dune/);
   });
   it('shows a season once, however many episodes and downloads it has', async () => {
-    const pack = { downloadId: 'a', size: 100, sizeleft: 50, timeleft: '02:04:30', series: { title: 'Severance' }, seasonNumber: 2 };
+    const pack = { downloadId: 'a', size: 1000 * 1024 ** 2, sizeleft: 500 * 1024 ** 2, timeleft: '02:04:30', series: { title: 'Severance' }, seasonNumber: 2 };
     const server = await serve(() => ({ records: [pack, pack, pack, { ...pack, downloadId: 'b', sizeleft: 0, timeleft: '00:00:00' }, { ...pack, downloadId: 'c', seasonNumber: 3, timeleft: '1.03:00:00' }, { series: { title: 'Dark' }, seasonNumber: 1 }] }));
     const library = new ArrLibrary(undefined, { url: server.url, apiKey: 'k' });
     assert.deepEqual(await library.queue(), [
-      { kind: 'series', title: 'Severance', season: 2, percent: 75, minutesLeft: 125 },
-      { kind: 'series', title: 'Severance', season: 3, percent: 50, minutesLeft: 1620 },
-      { kind: 'series', title: 'Dark', season: 1, percent: 0, minutesLeft: undefined },
+      { kind: 'series', title: 'Severance', season: 2, percent: 75, size: 2000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 125 },
+      { kind: 'series', title: 'Severance', season: 3, percent: 50, size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 1620 },
+      { kind: 'series', title: 'Dark', season: 1, percent: 0, size: 0, left: 0, minutesLeft: undefined },
     ]);
     const own = await world({ library });
     const shown = await own.admin.send('/queue');
-    assert.match(shown, /📺 Severance · Season 2\n.* 75%\n⏱ 2 hr, 5 min left[\s\S]*⏱ 1 day, 3 hr left[\s\S]*Dark · Season 1\n⬜{10} 0%$/u);
+    assert.match(shown, /📺 Severance · Season 2\n.* 75%\n💾 500 MB of 2 GB left\n⏱ 2 hr, 5 min left[\s\S]*⏱ 1 day, 3 hr left[\s\S]*Dark · Season 1\n⬜{10} 0%$/u);
     await own.close();
     await server.close();
   });

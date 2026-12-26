@@ -134,6 +134,7 @@ export const ar: Strings = {
   queueTitle: 'يتم التنزيل الآن',
   queueEmpty: 'لا يوجد أي تنزيل الآن.',
   queueNone: 'لا يمكنني رؤية التنزيلات على هذا الخادم.',
+  sizeLeft: 'بقي {left} من {size}',
   timeLeft: 'بقي {time}',
   refresh: '🔄 تحديث',
 

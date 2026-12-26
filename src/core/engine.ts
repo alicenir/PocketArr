@@ -2,7 +2,7 @@ import { pickLanguage, speak, languages, type Key } from '../lang/index.ts';
 import type { Library } from '../library/types.ts';
 import type { Ai } from './ai.ts';
 import { Cards, isExactly } from './cards.ts';
-import { atLeast, duration, errorKey, roleKey, rows, text, typed, type Context } from './context.ts';
+import { atLeast, duration, errorKey, fileSize, roleKey, rows, text, typed, type Context } from './context.ts';
 import { Outbox } from './outbox.ts';
 import { Qualities } from './quality.ts';
 import { Requests } from './requests.ts';
@@ -249,6 +249,7 @@ export class Engine {
       return [
         `${q.kind === 'movie' ? '🎬' : '📺'} ${q.title}${season}`,
         `${'🟩'.repeat(done)}${'⬜'.repeat(10 - done)} ${q.percent}%`,
+        q.size > 0 && `💾 ${q.left > 0 ? say('sizeLeft', { left: fileSize(q.left, lang), size: fileSize(q.size, lang) }) : fileSize(q.size, lang)}`,
         q.minutesLeft && `⏱ ${say('timeLeft', { time: duration(q.minutesLeft, lang) })}`,
       ].filter(Boolean).join('\n');
     });

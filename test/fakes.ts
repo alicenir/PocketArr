@@ -63,7 +63,7 @@ export async function fakeRadarr() {
     if (p.startsWith('/movie/') && method === 'DELETE') { state.movies = state.movies.filter((m) => m.id !== Number(p.slice(7))); return {}; }
     if (p === '/qualityprofile') return state.profiles;
     if (p === '/rootfolder') return [{ id: 1, path: '/movies' }];
-    if (p === '/queue') return { records: [{ title: 'x', size: 100, sizeleft: 25, timeleft: '00:10:00', status: 'downloading', movie: { title: 'Dune' } }] };
+    if (p === '/queue') return { records: [{ title: 'x', size: 8 * 1024 ** 3, sizeleft: 2 * 1024 ** 3, timeleft: '00:10:00', status: 'downloading', movie: { title: 'Dune' } }] };
     if (p === '/command') return {};
     return undefined;
   });

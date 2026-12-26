@@ -134,6 +134,7 @@ export const he: Strings = {
   queueTitle: 'יורד עכשיו',
   queueEmpty: 'שום דבר לא יורד כרגע.',
   queueNone: 'אני לא רואה את ההורדות בשרת הזה.',
+  sizeLeft: 'נשארו {left} מתוך {size}',
   timeLeft: 'נשארו {time}',
   refresh: '🔄 רענון',
 
