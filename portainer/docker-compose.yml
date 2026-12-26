@@ -1,0 +1,20 @@
+# PocketArr for Portainer. Steps: docs/PORTAINER.md
+services:
+  pocketarr:
+    image: ghcr.io/alicenir/pocketarr:latest
+    restart: unless-stopped
+    environment:
+      # Optional. Without it, the first visit asks for a code from PocketArr's log.
+      PAGE_PASSWORD: ${PAGE_PASSWORD:-}
+    volumes:
+      - pocketarr:/data
+    ports:
+      # The setup page, for devices on your home network. Never open it to the internet.
+      - "${PAGE_PORT:-8485}:8485"
+      # Only for Meta's WhatsApp service, which needs a reverse proxy with HTTPS in front.
+      # - "8484:8484"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  pocketarr:

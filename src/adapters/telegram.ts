@@ -28,6 +28,7 @@ export class Telegram {
   readonly #log: (message: string) => void;
   readonly #retryAfter: number;
   #stopped = false;
+  #failed = { at: 0, reason: '' };
 
   constructor(engine: Engine, token: string, options: { apiRoot?: string; retryAfter?: number; log?: (message: string) => void } = {}) {
     this.#engine = engine;
@@ -56,11 +57,15 @@ export class Telegram {
       try {
         await this.bot.start({ allowed_updates: ['message', 'callback_query'] });
       } catch (error) {
+        this.#failed = { at: Date.now(), reason: (error as Error).message };
         this.#log(`Telegram stopped, trying again: ${(error as Error).message}`);
         await new Promise((again) => setTimeout(again, this.#retryAfter));
       }
     }
   }
+
+  /** What went wrong within the last minute. */
+  get problem(): string | null { return this.#failed.at > Date.now() - 60_000 ? this.#failed.reason : null; }
 
   async stop(): Promise<void> {
     this.#stopped = true;

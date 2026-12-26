@@ -72,6 +72,13 @@ export class Arr {
     this.#rootFolder = config.rootFolder;
   }
 
+  /** The program's own name and version, and where it saves. */
+  async about(): Promise<{ name: string; version: string; folder: string }> {
+    const { appName, version } = await this.#api.get<{ appName?: string; version?: string }>('/system/status');
+    const folders = await this.#api.get<{ path: string }[]>('/rootfolder');
+    return { name: appName ?? '?', version: version ?? '?', folder: this.#rootFolder ?? folders[0]?.path ?? '' };
+  }
+
   async search(term: string): Promise<MediaItem[]> {
     const found = await this.#api.get<ArrItem[]>(`${this.#path}/lookup`, { term });
     return found.map((raw) => toItem(this.kind, raw, !raw.id)).filter((item) => item.key > 0);
