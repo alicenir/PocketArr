@@ -9,6 +9,7 @@ import { Ai } from './core/ai.ts';
 import { Engine } from './core/engine.ts';
 import type { Store } from './core/store.ts';
 import { ArrLibrary } from './library/arr.ts';
+import { Sabnzbd } from './library/sabnzbd.ts';
 import { SeerrLibrary } from './library/seerr.ts';
 
 const CODE_LIFE = 23 * 3_600_000;
@@ -92,13 +93,15 @@ export class Runtime {
     }
     const arr = new ArrLibrary(config.radarr, config.sonarr);
     const library = config.seerr ? new SeerrLibrary(config.seerr, arr) : arr;
-    const engine = new Engine(this.store, library, { defaultLanguage: config.language, log: this.#log, ai: config.ai && new Ai(config.ai, this.#log) });
+    const sabnzbd = config.sabnzbd && new Sabnzbd(config.sabnzbd);
+    const engine = new Engine(this.store, library, { defaultLanguage: config.language, log: this.#log, ai: config.ai && new Ai(config.ai, this.#log), sabnzbd });
     for (const kind of library.kinds()) {
       library.qualities(kind).then(
         (found) => this.#log(`${kind}: connected, ${found.length} qualities`),
         (error: Error) => this.#log(`${kind}: ${error.message}`),
       );
     }
+    sabnzbd?.queue().then(() => this.#log('SABnzbd: connected'), (error: Error) => this.#log(error.message));
     const running: Running = { engine, watcher: engine.watchLibrary(config.checkSeconds), stopped: new AbortController(), apps: new Map(), loops: [] };
     this.#running = running;
     const log = this.#log;

@@ -49,6 +49,7 @@ main { max-width: 56rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
 .badge.radarr { background: #ffc230; color: #1c2027; }
 .badge.sonarr { background: #1f7a99; }
 .badge.seerr { background: #6a4bd1; }
+.badge.sabnzbd { background: #ffb300; color: #1c2027; }
 .badge.telegram { background: #1a7bb5; }
 .badge.discord { background: #5461db; }
 .badge.whatsapp { background: #14804a; }

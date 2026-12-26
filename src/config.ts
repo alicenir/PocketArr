@@ -10,6 +10,7 @@ export interface Config {
   radarr?: ArrConfig;
   sonarr?: ArrConfig;
   seerr?: { url: string; apiKey: string };
+  sabnzbd?: { url: string; apiKey: string };
   telegram?: { token: string };
   discord?: { token: string };
   waha?: WahaConfig;
@@ -45,6 +46,7 @@ export function readConfig(env: Env): Config {
   const radarr = server('RADARR');
   const sonarr = server('SONARR');
   const seerr = server('SEERR');
+  const sabnzbd = server('SABNZBD');
   if (!radarr && !sonarr && !seerr) problems.push('Set up Radarr, Sonarr or Seerr, for example RADARR_URL and RADARR_API_KEY');
 
   const telegramToken = get('TELEGRAM_BOT_TOKEN');
@@ -82,6 +84,7 @@ export function readConfig(env: Env): Config {
     ...(radarr && { radarr }),
     ...(sonarr && { sonarr }),
     ...(seerr && { seerr }),
+    ...(sabnzbd && { sabnzbd }),
     ...(telegramToken && { telegram: { token: telegramToken } }),
     ...(discordToken && { discord: { token: discordToken } }),
     ...(aiKey && { ai: { apiKey: aiKey, model: get('AI_MODEL') ?? 'claude-opus-5-6' } }),

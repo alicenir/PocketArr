@@ -21,9 +21,9 @@ const server = (id: string, title: string, port: number, help: string): Group =>
   return {
     id, title, section: 'server', help, steps: STEPS[id]!, canTest: true,
     fields: [
-      { name: `${name}_URL`, label: 'Address', placeholder: `http://host.docker.internal:${port}` },
+      { name: `${name}_URL`, label: 'Address', placeholder: id === 'sabnzbd' ? `http://192.168.1.50:${port}` : `http://host.docker.internal:${port}` },
       { name: `${name}_API_KEY`, label: 'API key', secret: true },
-      ...(id === 'seerr' ? [] : [{ name: `${name}_ROOT_FOLDER`, label: 'Root folder', placeholder: 'The first one', hint: `Only needed if ${title} has more than one.` }]),
+      ...(id === 'seerr' || id === 'sabnzbd' ? [] : [{ name: `${name}_ROOT_FOLDER`, label: 'Root folder', placeholder: 'The first one', hint: `Only needed if ${title} has more than one.` }]),
     ],
   };
 };
@@ -34,6 +34,7 @@ export const GROUPS: Group[] = [
   server('radarr', 'Radarr', 7878, 'Finds and downloads movies.'),
   server('sonarr', 'Sonarr', 8989, 'Finds and downloads shows.'),
   server('seerr', 'Seerr', 5055, 'Optional. Sends requests through Seerr, formerly Overseerr and Jellyseerr.'),
+  server('sabnzbd', 'SABnzbd', 8080, 'Optional. Pause, resume and delete downloads from the chat.'),
   {
     id: 'telegram', title: 'Telegram', section: 'chat', canTest: true, help: 'The easiest one: free, with real buttons, ready in two minutes.', steps: STEPS.telegram!,
     fields: [{ name: 'TELEGRAM_BOT_TOKEN', label: 'Bot token', secret: true }],

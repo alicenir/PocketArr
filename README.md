@@ -2,10 +2,11 @@
 
 Your media server in your pocket. Ask for movies and shows from Radarr and Sonarr in Telegram, Discord or WhatsApp.
 
-**Status: first version.** In use with Telegram, Radarr, Sonarr and Seerr. Discord, WhatsApp through Meta and Claude are tested only against pretend servers so far.
+**Status: first version.** In use with Telegram, Radarr, Sonarr, Seerr and Claude. Discord, WhatsApp through Meta and SABnzbd are tested only against pretend servers so far.
 
 - Pick from a list or go straight to a card with poster, rating and trailer. Choose seasons and quality, and save your own default
 - Optional, with a Claude API key: describe a title you forgot, or ask for ideas such as *five great mafia movies* and pick from their posters
+- See what is downloading, with the size and time left. With SABnzbd connected, pause, resume or delete downloads
 - "Ready to watch" alerts, season by season
 - Admin approval, weekly limits, and roles for admins, moderators and members
 - One profile per person across all three apps
@@ -84,7 +85,7 @@ npm test
 npm run typecheck
 ```
 
-- `src/library`: Radarr, Sonarr and Seerr
+- `src/library`: Radarr, Sonarr, Seerr and SABnzbd
 - `src/core`: what the bot answers, the same for every app
 - `src/adapters`: one file per chat app
 - `src/lang`: one file per language

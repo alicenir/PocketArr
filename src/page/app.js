@@ -332,6 +332,8 @@ function showHome(page) {
 // Quick start
 
 const STEPS = ['Servers', 'Chat app', 'Admin', 'Try it'];
+/** Servers the quick start doesn't open by itself. */
+const OPTIONAL = ['seerr', 'sabnzbd'];
 let step = 0;
 let picked = null;
 
@@ -350,10 +352,10 @@ function showStart() {
 
   if (step === 0) {
     const servers = inSection('server');
-    const next = servers.find((g) => !isFilledIn(g) && g.id !== 'seerr');
+    const next = servers.find((g) => !isFilledIn(g) && !OPTIONAL.includes(g.id));
     page.append(el('h1', {}, 'Connect your servers'), el('p', { className: 'lead' }, 'PocketArr passes requests on to Radarr for movies and Sonarr for shows. Fill in the ones you use.'),
       ...servers.map((g) => serviceCard(g, g === next, again)));
-    foot('Next: chat app', servers.some(isFilledIn), 'Connect at least one server to go on.');
+    foot('Next: chat app', servers.some((g) => g.id !== 'sabnzbd' && isFilledIn(g)), 'Connect at least one server to go on.');
   } else if (step === 1) {
     const chats = inSection('chat');
     picked ??= chats.find((g) => isFilledIn(g))?.id ?? null;

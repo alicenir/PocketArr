@@ -146,6 +146,16 @@ export const en = {
   queueNone: "I can't see the downloads on this server.",
   sizeLeft: '{left} of {size} left',
   timeLeft: '{time} left',
+  paused: 'Paused',
+  pause: '⏸ Pause',
+  resume: '▶️ Resume',
+  deleteDownload: '🗑 Delete',
+  deleteDownloadSure: 'Stop and delete the download of {title}? What was downloaded so far is deleted too.\n\n{title} stays on the wanted list, so it may be downloaded again later.',
+  downloadDeleted: 'The download of {title} was deleted.',
+  downloadGone: 'That download is already finished or gone.',
+  allPaused: 'SABnzbd is paused.',
+  resumeAll: '▶️ Resume SABnzbd',
+  sabnzbdDown: "SABnzbd isn't answering, so downloads can't be changed right now.",
   refresh: '🔄 Refresh',
 
   // Admin

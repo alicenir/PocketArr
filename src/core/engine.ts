@@ -1,8 +1,10 @@
 import { pickLanguage, speak, languages, type Key } from '../lang/index.ts';
 import type { Library } from '../library/types.ts';
+import type { Sabnzbd } from '../library/sabnzbd.ts';
 import type { Ai } from './ai.ts';
 import { Cards, isExactly } from './cards.ts';
-import { atLeast, duration, errorKey, fileSize, roleKey, rows, text, typed, type Context } from './context.ts';
+import { atLeast, errorKey, roleKey, rows, text, typed, type Context } from './context.ts';
+import { Downloads } from './downloads.ts';
 import { Outbox } from './outbox.ts';
 import { Qualities } from './quality.ts';
 import { Requests } from './requests.ts';
@@ -40,6 +42,7 @@ export const COMMANDS: Record<Command, { role: Role; private?: boolean }> = {
 export interface EngineOptions {
   defaultLanguage?: string;
   ai?: Ai | undefined;
+  sabnzbd?: Sabnzbd | undefined;
   log?: (message: string) => void;
 }
 
@@ -51,6 +54,7 @@ export class Engine {
   readonly cards: Cards;
   readonly outbox: Outbox;
   readonly requests: Requests;
+  readonly downloads: Downloads;
   /** Makes a link that joins with one tap, for apps that have one. */
   inviteLink: ((code: string) => string) | undefined;
   readonly defaultLanguage: string;
@@ -68,6 +72,7 @@ export class Engine {
     this.qualities = new Qualities(store, library);
     this.outbox = new Outbox(store, this.#log);
     this.requests = new Requests(store, library, this.outbox, this.defaultLanguage, this.#log);
+    this.downloads = new Downloads(library, options.sabnzbd, this.#log);
     this.cards = new Cards(store, library, this.qualities, this.requests);
   }
 
@@ -189,7 +194,7 @@ export class Engine {
       case 'ask': return rest ? this.#plain(ctx, rest) : text(this.#helpText(ctx));
       case 'quality': return this.qualities.overview(ctx);
       case 'qualities': return this.qualities.permissionAction(ctx, []);
-      case 'queue': return this.#queue(ctx);
+      case 'queue': return this.downloads.show(ctx);
       case 'requests': return this.requests.mine(ctx);
       case 'pending': return this.requests.pending(ctx);
       case 'settings': return this.requests.settings(ctx, []);
@@ -212,7 +217,8 @@ export class Engine {
       case 'r': return this.requests.action(ctx, rest);
       case 'cfg': return this.requests.settings(ctx, rest);
       case 'lang': return this.#language(ctx, rest);
-      case 'queue': return this.#queue(ctx);
+      case 'queue': return this.downloads.show(ctx);
+      case 'dl': return this.downloads.action(ctx, rest);
     }
     return { notice: ctx.say('expired') };
   }
@@ -237,23 +243,6 @@ export class Engine {
     };
     timer = setTimeout(round, 5000);
     return { stop: () => { stopped = true; clearTimeout(timer); } };
-  }
-
-  async #queue({ say, lang }: Context): Promise<Reply> {
-    const queue = await this.library.queue();
-    if (!queue) return text(say('queueNone'));
-    if (!queue.length) return text(say('queueEmpty'));
-    const lines = queue.slice(0, 15).map((q) => {
-      const season = q.season === undefined ? '' : ` · ${q.season === 0 ? say('specials') : say('season', { n: q.season })}`;
-      const done = Math.floor(q.percent / 10);
-      return [
-        `${q.kind === 'movie' ? '🎬' : '📺'} ${q.title}${season}`,
-        `${'🟩'.repeat(done)}${'⬜'.repeat(10 - done)} ${q.percent}%`,
-        q.size > 0 && `💾 ${q.left > 0 ? say('sizeLeft', { left: fileSize(q.left, lang), size: fileSize(q.size, lang) }) : fileSize(q.size, lang)}`,
-        q.minutesLeft && `⏱ ${say('timeLeft', { time: duration(q.minutesLeft, lang) })}`,
-      ].filter(Boolean).join('\n');
-    });
-    return { view: { title: say('queueTitle'), text: lines.join('\n\n'), buttons: [[{ label: say('refresh'), action: 'queue' }]] } };
   }
 
   // People

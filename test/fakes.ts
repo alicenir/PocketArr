@@ -63,7 +63,7 @@ export async function fakeRadarr() {
     if (p.startsWith('/movie/') && method === 'DELETE') { state.movies = state.movies.filter((m) => m.id !== Number(p.slice(7))); return {}; }
     if (p === '/qualityprofile') return state.profiles;
     if (p === '/rootfolder') return [{ id: 1, path: '/movies' }];
-    if (p === '/queue') return { records: [{ title: 'x', size: 8 * 1024 ** 3, sizeleft: 2 * 1024 ** 3, timeleft: '00:10:00', status: 'downloading', movie: { title: 'Dune' } }] };
+    if (p === '/queue') return { records: [{ downloadId: 'SABnzbd_nzo_dune', title: 'x', size: 8 * 1024 ** 3, sizeleft: 2 * 1024 ** 3, timeleft: '00:10:00', status: 'downloading', movie: { title: 'Dune' } }] };
     if (p === '/command') return {};
     return undefined;
   });
@@ -150,4 +150,29 @@ export async function world(options: { library?: Library; engine?: EngineOptions
     return person;
   };
   return { radarr, sonarr, store, engine, admin, join, logs, close: async () => { store.close(); await Promise.all([radarr.close(), sonarr.close()]); } };
+}
+
+/** SABnzbd with one download from Radarr and one of someone's own. */
+export async function fakeSabnzbd() {
+  const state = { paused: false, slots: [{ nzo_id: 'SABnzbd_nzo_dune', status: 'Downloading' }, { nzo_id: 'SABnzbd_nzo_private', status: 'Downloading' }], hostname: true, down: false };
+  const server = await serve(({ method, path, body }) => {
+    if (state.down) throw new Error('500');
+    const q = new URLSearchParams(body);
+    if (method !== 'POST' || path !== '/api' || q.get('output') !== 'json') return undefined;
+    if (!state.hostname) return 'Access denied - Hostname verification failed: https://sabnzbd.org/hostname-check';
+    if (q.get('mode') === 'version') return { version: '4.5.5' };
+    if (q.get('apikey') !== 'sabkey') return { status: false, error: 'API Key Incorrect' };
+    if (q.get('mode') === 'resume') { state.paused = false; return { status: true }; }
+    if (q.get('mode') !== 'queue') return undefined;
+    const ids = q.get('value')?.split(',') ?? [];
+    const mine = state.slots.filter((s) => ids.includes(s.nzo_id));
+    switch (q.get('name')) {
+      case 'pause': for (const s of mine) s.status = 'Paused'; break;
+      case 'resume': for (const s of mine) s.status = 'Downloading'; break;
+      case 'delete': if (q.get('del_files') === '1') state.slots = state.slots.filter((s) => !mine.includes(s)); break;
+      default: return { queue: { paused: state.paused, slots: state.slots } };
+    }
+    return { status: mine.length > 0, nzo_ids: mine.map((s) => s.nzo_id) };
+  });
+  return { ...server, state };
 }

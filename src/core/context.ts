@@ -35,13 +35,14 @@ export function rows<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
 }
 
-/** "2 hr 5 min" in the person's language. Minutes stop mattering after a day. */
+/** "1.5 GB", counted the way Radarr and Sonarr do. */
 export function fileSize(bytes: number, lang: string): string {
   const inGigabytes = bytes >= 1024 ** 3;
   const n = bytes / 1024 ** (inGigabytes ? 3 : 2);
   return new Intl.NumberFormat(lang, { style: 'unit', unit: inGigabytes ? 'gigabyte' : 'megabyte', maximumFractionDigits: inGigabytes && n < 100 ? 1 : 0 }).format(n);
 }
 
+/** "2 hr 5 min" in the person's language. Minutes stop mattering after a day. */
 export function duration(total: number, lang: string): string {
   const days = Math.floor(total / 1440);
   const hours = Math.floor((total % 1440) / 60);

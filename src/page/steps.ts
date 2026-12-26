@@ -21,6 +21,13 @@ export const STEPS: Record<string, string[]> = {
     'For the address, use `http://host.docker.internal:5055` if Seerr runs on the same computer, or its address on your network, such as `http://192.168.1.50:5055`.',
     'Keep Radarr and Sonarr filled in as well. Without them the bot can\'t show what is downloading.',
   ],
+  sabnzbd: [
+    'Skip this if you don\'t use SABnzbd. Radarr and Sonarr must already send their downloads to it.',
+    'Open SABnzbd in your browser, press the **gear** and open **General**.',
+    'Copy the **API Key** and paste it below. Don\'t use the **NZB Key**, because it can only add downloads.',
+    'For the address, use the number of the computer on your network, such as `http://192.168.1.50:8080`. SABnzbd often refuses names such as `host.docker.internal`.',
+    'In the chat, send `/queue`. Admins and moderators see the buttons there.',
+  ],
   telegram: [
     'In Telegram, search for **@BotFather** and open the chat. Look for the blue check mark, because there are imitations. Or [open it here](https://t.me/BotFather).',
     'Send `/newbot`.',

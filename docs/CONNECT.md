@@ -236,7 +236,7 @@ The other app must not have a profile yet. If it does, ask the admin to remove t
 
 - You get a message when something is ready to watch. Shows are announced season by season.
 - `/requests` shows what you asked for, and lets you cancel what isn't approved yet.
-- `/queue` shows what is downloading.
+- `/queue` shows what is downloading. With SABnzbd connected, admins and moderators can also pause, resume or delete a download there.
 - If someone already asked for a title, press **Tell me when it is ready**.
 
 ## Language
@@ -252,6 +252,8 @@ Change it with `/language`.
 |---|---|
 | The bot never answers | Open the setup page. **Overview** shows which app or server isn't connected |
 | Any app: "The media server isn't answering" | Check the Radarr, Sonarr or Seerr address and key. The log says which one fails when PocketArr starts |
+| Setup page: "SABnzbd doesn't accept this name as an address" | Use the computer's IP address. Or in SABnzbd, open **Config → Special** and add the name to **host_whitelist** |
+| No pause or delete buttons under `/queue` | Only admins and moderators see them, and only for downloads that are in SABnzbd. Once a download is being unpacked, it can no longer be paused |
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |
 | Discord: no alerts | Allow direct messages from server members |

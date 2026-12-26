@@ -249,9 +249,9 @@ describe('searching and adding', () => {
     const server = await serve(() => ({ records: [pack, pack, pack, { ...pack, downloadId: 'b', sizeleft: 0, timeleft: '00:00:00' }, { ...pack, downloadId: 'c', seasonNumber: 3, timeleft: '1.03:00:00' }, { series: { title: 'Dark' }, seasonNumber: 1 }] }));
     const library = new ArrLibrary(undefined, { url: server.url, apiKey: 'k' });
     assert.deepEqual(await library.queue(), [
-      { kind: 'series', title: 'Severance', season: 2, percent: 75, size: 2000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 125 },
-      { kind: 'series', title: 'Severance', season: 3, percent: 50, size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 1620 },
-      { kind: 'series', title: 'Dark', season: 1, percent: 0, size: 0, left: 0, minutesLeft: undefined },
+      { kind: 'series', title: 'Severance', season: 2, percent: 75, ids: ['a', 'b'], size: 2000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 125 },
+      { kind: 'series', title: 'Severance', season: 3, percent: 50, ids: ['c'], size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 1620 },
+      { kind: 'series', title: 'Dark', season: 1, percent: 0, ids: [], size: 0, left: 0, minutesLeft: undefined },
     ]);
     const own = await world({ library });
     const shown = await own.admin.send('/queue');

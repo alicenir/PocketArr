@@ -42,6 +42,8 @@ export interface QueueItem {
   title: string;
   season?: number | undefined;
   percent: number;
+  /** What the download program calls its downloads. */
+  ids: string[];
   /** In bytes. 0 while it is unknown. */
   size: number;
   left: number;

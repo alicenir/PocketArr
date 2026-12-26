@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { Env } from '../config.ts';
 import { Arr } from '../library/arr.ts';
+import { Sabnzbd } from '../library/sabnzbd.ts';
 import { SeerrLibrary } from '../library/seerr.ts';
 
 export interface Result { ok: boolean; text: string; link?: [label: string, url: string]; qr?: boolean; expired?: boolean }
@@ -38,6 +39,18 @@ const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts) => Pr
       return found.some((q) => q.length) ? { ok: true, text: 'Connected to Seerr.' } : no('Connected, but Seerr has no Radarr or Sonarr set up.');
     } catch (error) {
       return no(explain(error, 'Seerr', get('SEERR_URL')));
+    }
+  },
+
+  async sabnzbd(get) {
+    if (!get('SABNZBD_URL') || !get('SABNZBD_API_KEY')) return no('Fill in the address and the key first.');
+    try {
+      const sabnzbd = new Sabnzbd({ url: get('SABNZBD_URL'), apiKey: get('SABNZBD_API_KEY') });
+      await sabnzbd.queue();
+      return { ok: true, text: `Connected to SABnzbd ${await sabnzbd.version()}.` };
+    } catch (error) {
+      if (/refuses this host name/.test((error as Error).message)) return no("SABnzbd doesn't accept this name as an address. Use the computer's number on your network, such as http://192.168.1.50:8080.");
+      return no(explain(error, 'SABnzbd', get('SABNZBD_URL')));
     }
   },
 

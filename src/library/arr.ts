@@ -192,6 +192,7 @@ export class Arr {
         title: first.movie?.title ?? first.series?.title ?? first.title ?? '?',
         season: first.seasonNumber,
         percent: size ? Math.min(Math.max(Math.round((1 - left / size) * 100), 0), 100) : 0,
+        ids: group.flatMap((r) => r.downloadId ?? []),
         size,
         left: Math.max(left, 0),
         minutesLeft: Math.max(...group.map((r) => minutes(r.timeleft))) || undefined,
