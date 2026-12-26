@@ -132,6 +132,7 @@ export const ar: Strings = {
   queueEmpty: 'لا يوجد أي تنزيل الآن.',
   queueNone: 'لا يمكنني رؤية التنزيلات على هذا الخادم.',
   timeLeft: 'بقي {time}',
+  refresh: '🔄 تحديث',
 
   notAllowed: 'لا يمكنك فعل ذلك.',
   inviteNeedsName: 'لمن الدعوة؟ مثلا: {example}',

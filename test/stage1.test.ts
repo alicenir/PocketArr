@@ -3,6 +3,7 @@ import { after, before, beforeEach, afterEach, describe, it } from 'node:test';
 import { matchQuality } from '../src/core/cards.ts';
 import { Telegram, toHtml } from '../src/adapters/telegram.ts';
 import { readConfig } from '../src/config.ts';
+import { ArrLibrary } from '../src/library/arr.ts';
 import { SeerrLibrary } from '../src/library/seerr.ts';
 import { Person, serve, world } from './fakes.ts';
 
@@ -209,7 +210,23 @@ describe('searching and adding', () => {
   });
 
   it('shows the queue', async () => {
-    assert.match(await w.admin.send('/queue'), /Dune\n▓{8}░{2} 75% · 00:10:00 left/);
+    assert.equal(await w.admin.send('/queue'), '🎬 Dune\n🟩🟩🟩🟩🟩🟩🟩⬜⬜⬜ 75%\n⏱ 10 min left');
+    assert.match(await w.admin.press('Refresh'), /Dune/);
+  });
+  it('shows a season once, however many episodes and downloads it has', async () => {
+    const pack = { downloadId: 'a', size: 100, sizeleft: 50, timeleft: '02:04:30', series: { title: 'Severance' }, seasonNumber: 2 };
+    const server = await serve(() => ({ records: [pack, pack, pack, { ...pack, downloadId: 'b', sizeleft: 0, timeleft: '00:00:00' }, { ...pack, downloadId: 'c', seasonNumber: 3, timeleft: '1.03:00:00' }, { series: { title: 'Dark' }, seasonNumber: 1 }] }));
+    const library = new ArrLibrary(undefined, { url: server.url, apiKey: 'k' });
+    assert.deepEqual(await library.queue(), [
+      { kind: 'series', title: 'Severance', season: 2, percent: 75, minutesLeft: 125 },
+      { kind: 'series', title: 'Severance', season: 3, percent: 50, minutesLeft: 1620 },
+      { kind: 'series', title: 'Dark', season: 1, percent: 0, minutesLeft: undefined },
+    ]);
+    const own = await world({ library });
+    const shown = await own.admin.send('/queue');
+    assert.match(shown, /📺 Severance · Season 2\n.* 75%\n⏱ 2 hr, 5 min left[\s\S]*⏱ 1 day, 3 hr left[\s\S]*Dark · Season 1\n⬜{10} 0%$/u);
+    await own.close();
+    await server.close();
   });
 });
 
@@ -282,6 +299,30 @@ describe('Telegram', () => {
     await until(() => sent('editMessageMedia').length === 1);
     assert.match(sent('editMessageMedia')[0]!.body.media.caption, /1984/);
     assert.equal(sent('answerCallbackQuery').length, 1);
+  });
+
+  it('keeps the poster after adding, and only changes the words', async () => {
+    const press = (data: string) => updates.push({ update_id: ++n, callback_query: { id: 'q', from: person, chat_instance: 'c', data, message: { message_id: 1000, date: 1, chat: { id: 42, type: 'private' }, photo: [{}] } } });
+    const buttons = (body: any) => body.reply_markup.inline_keyboard.flat();
+    const cards = sent('sendPhoto').length;
+    say('/movie Dune');
+    await until(() => sent('sendPhoto').length > cards);
+    const words = sent('sendMessage').length;
+    let body = sent('sendPhoto').at(-1)!.body;
+    // Add, pick the first quality, use it once.
+    for (const pick of [/^Add|^➕/, /1080|HD/i, /once|this time/i]) {
+      const button = buttons(body).find((b: any) => pick.test(b.text));
+      if (!button) break;
+      const count = sent('editMessageCaption').length;
+      press(button.callback_data);
+      await until(() => sent('editMessageCaption').length > count);
+      body = sent('editMessageCaption').at(-1)!.body;
+    }
+    assert.match(body.caption, /Dune/);
+    assert.match(body.caption, /asked the admin/);
+    assert.equal(buttons(body).length, 0);
+    assert.equal(sent('sendMessage').length, words);
+    assert.equal(sent('deleteMessage').length, 0);
   });
 
   it('ignores commands meant for another bot', async () => {

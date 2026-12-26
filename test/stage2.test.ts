@@ -76,6 +76,7 @@ describe('requests', () => {
     await w.admin.send('/pending');
     await w.admin.press('Dune');
     assert.match(await w.admin.press('Approve'), /You approved/);
+    assert.ok(w.admin.view!.photo && w.admin.view!.samePhoto, 'the poster stays');
   });
 
   it('does not ask twice for the same title and tells everyone', async () => {

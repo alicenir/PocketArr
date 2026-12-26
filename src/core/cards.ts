@@ -1,5 +1,5 @@
 import type { Kind, Library, MediaItem, Quality } from '../library/types.ts';
-import { atLeast, rows, text, typed, type Context } from './context.ts';
+import { atLeast, onPoster, rows, text, typed, type Context } from './context.ts';
 import type { Qualities } from './quality.ts';
 import type { Requests } from './requests.ts';
 import type { Store } from './store.ts';
@@ -179,7 +179,7 @@ export class Cards {
     }
     const reply = await this.#requests.submit(ctx, { item, quality, seasons: item.kind === 'series' ? session.seasons : null });
     if (reply.view) this.#store.dropSession(id);
-    return reply;
+    return onPoster(reply, item.poster);
   }
 
   async #qualityMenu({ user, say }: Context, id: string, session: Session): Promise<View> {

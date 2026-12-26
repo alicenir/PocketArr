@@ -30,7 +30,7 @@ interface ArrItem {
   [key: string]: unknown;
 }
 interface ArrQueue {
-  records: { title?: string; size?: number; sizeleft?: number; timeleft?: string; status?: string; movie?: { title: string }; series?: { title: string }; seasonNumber?: number }[];
+  records: { downloadId?: string; title?: string; size?: number; sizeleft?: number; timeleft?: string; movie?: { title: string }; series?: { title: string }; seasonNumber?: number }[];
 }
 
 function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
@@ -54,6 +54,12 @@ function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
     seasons,
     complete,
   };
+}
+
+/** Reads "00:01:59" or "1.02:30:00" (one day and more), rounded up. */
+function minutes(time = ''): number {
+  const [, d = 0, h = 0, m = 0, s = 0] = /^(?:(\d+)\.)?(\d+):(\d+):(\d+)/.exec(time) ?? [];
+  return Math.ceil(Number(d) * 1440 + Number(h) * 60 + Number(m) + Number(s) / 60);
 }
 
 /** Talks to Radarr (movies) or Sonarr (series). Their APIs are the same apart from a few names. */
@@ -167,9 +173,20 @@ export class Arr {
   async queue(): Promise<QueueItem[]> {
     const include = this.kind === 'movie' ? 'includeMovie' : 'includeSeries';
     const { records } = await this.#api.get<ArrQueue>('/queue', { page: 1, pageSize: 50, [include]: true });
-    return records.map((r) => {
-      const name = r.movie?.title ?? (r.series ? `${r.series.title}${r.seasonNumber === undefined ? '' : ` S${r.seasonNumber}`}` : r.title);
-      return { title: name ?? '?', percent: r.size ? Math.round((1 - (r.sizeleft ?? 0) / r.size) * 100) : 0, timeLeft: r.timeleft, status: r.status ?? '' };
+    // Sonarr lists every episode, also when a whole season is one download.
+    const downloads = [...new Map(records.map((r, i) => [r.downloadId ?? i, r])).values()];
+    const groups = Map.groupBy(downloads, (r) => `${r.movie?.title ?? r.series?.title ?? r.title} ${r.seasonNumber}`);
+    return [...groups.values()].map((group) => {
+      const first = group[0]!;
+      const size = group.reduce((sum, r) => sum + (r.size ?? 0), 0);
+      const left = group.reduce((sum, r) => sum + (r.sizeleft ?? 0), 0);
+      return {
+        kind: this.kind,
+        title: first.movie?.title ?? first.series?.title ?? first.title ?? '?',
+        season: first.seasonNumber,
+        percent: size ? Math.min(Math.max(Math.round((1 - left / size) * 100), 0), 100) : 0,
+        minutesLeft: Math.max(...group.map((r) => minutes(r.timeleft))) || undefined,
+      };
     });
   }
 }

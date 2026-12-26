@@ -1,7 +1,7 @@
 import { pickLanguage, speak } from '../lang/index.ts';
 import type { Kind, Library, MediaItem, Quality } from '../library/types.ts';
 import { titleOf, type Wish } from './cards.ts';
-import { atLeast, capital, rows, text, type Context } from './context.ts';
+import { atLeast, capital, rows, onPoster, text, type Context } from './context.ts';
 import type { Outbox } from './outbox.ts';
 import type { Store } from './store.ts';
 import type { Reply, User, View } from './types.ts';
@@ -165,19 +165,19 @@ export class Requests {
       return changed ? this.mine(ctx) : { notice: say('alreadyHandled', { title: row.title }) };
     }
     if (!atLeast(user, 'mod')) return { notice: say('notAllowed') };
-    if (row.status !== 'pending') return text(say('alreadyHandled', { title: row.title }));
+    if (row.status !== 'pending') return onPoster(text(say('alreadyHandled', { title: row.title })), row.poster);
     if (verb === 'ok') return this.#approve(ctx, row);
     if (verb === 'no') {
       this.#store.run(`UPDATE requests SET status = 'denied', decided = ?, decided_by = ? WHERE id = ? AND status = 'pending'`, Date.now(), user.name, row.id);
       this.#tell(row, (s) => ({ text: s('wasDeclined', { title: row.title }) }));
-      return text(say('youDeclined', { title: row.title }));
+      return onPoster(text(say('youDeclined', { title: row.title })), row.poster);
     }
     return { view: this.#card(user, row), fresh: true };
   }
 
   async #approve({ say, user }: Context, row: Row): Promise<Reply> {
     // Only the first of two admins gets past this line.
-    if (!this.#store.run(`UPDATE requests SET status = 'submitting' WHERE id = ? AND status = 'pending'`, row.id)) return text(say('alreadyHandled', { title: row.title }));
+    if (!this.#store.run(`UPDATE requests SET status = 'submitting' WHERE id = ? AND status = 'pending'`, row.id)) return onPoster(text(say('alreadyHandled', { title: row.title })), row.poster);
     try {
       await this.#library.add({ kind: row.kind, key: row.key, qualityId: (JSON.parse(row.quality!) as Quality).id, seasons: row.seasons ? (JSON.parse(row.seasons) as number[]) : null });
     } catch (error) {
@@ -186,7 +186,7 @@ export class Requests {
     }
     this.#store.run(`UPDATE requests SET status = 'approved', decided = ?, decided_by = ? WHERE id = ?`, Date.now(), user.name, row.id);
     this.#tell(row, (s) => ({ text: `${s('wasApproved', { title: row.title })} ${s('willTell')}` }));
-    return text(say('youApproved', { title: row.title }));
+    return onPoster(text(say('youApproved', { title: row.title })), row.poster);
   }
 
   /** Sends to whoever asked, and to everyone who asked for the same thing later. */

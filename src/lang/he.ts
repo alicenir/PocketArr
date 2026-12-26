@@ -132,6 +132,7 @@ export const he: Strings = {
   queueEmpty: 'שום דבר לא יורד כרגע.',
   queueNone: 'אני לא רואה את ההורדות בשרת הזה.',
   timeLeft: 'נשארו {time}',
+  refresh: '🔄 רענון',
 
   notAllowed: 'אין לך הרשאה לזה.',
   inviteNeedsName: 'למי ההזמנה? למשל: {example}',

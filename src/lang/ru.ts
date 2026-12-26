@@ -132,6 +132,7 @@ export const ru: Strings = {
   queueEmpty: 'Ничего не скачивается.',
   queueNone: 'На этом сервере я не вижу загрузок.',
   timeLeft: 'осталось {time}',
+  refresh: '🔄 Обновить',
 
   notAllowed: 'У вас нет прав на это.',
   inviteNeedsName: 'Для кого приглашение? Например: {example}',

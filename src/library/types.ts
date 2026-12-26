@@ -34,10 +34,12 @@ export interface Quality {
 }
 
 export interface QueueItem {
+  kind: Kind;
   title: string;
+  season?: number | undefined;
   percent: number;
-  timeLeft?: string | undefined;
-  status: string;
+  /** Unknown while it waits, or when it is almost done. */
+  minutesLeft?: number | undefined;
 }
 
 export interface AddOptions {

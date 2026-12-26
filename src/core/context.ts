@@ -26,6 +26,10 @@ export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slic
 
 export const text = (value: string): Reply => ({ view: { text: value } });
 
+/** An answer to a button on a poster card. The poster stays and only the words change. */
+export const onPoster = (reply: Reply, poster: string | null | undefined): Reply =>
+  reply.view && poster ? { ...reply, view: { ...reply.view, photo: poster, samePhoto: true } } : reply;
+
 /** Buttons in rows of `size`. */
 export function rows<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));

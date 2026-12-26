@@ -44,6 +44,13 @@ export interface EngineOptions {
 }
 
 /** Decides what to answer. Knows nothing about how any chat app shows it. */
+/** "2 hr 5 min" in the person's language. Minutes stop mattering after a day. */
+function duration(total: number, lang: string): string {
+  const days = Math.floor(total / 1440);
+  const hours = Math.floor((total % 1440) / 60);
+  return new Intl.DurationFormat(lang, { style: 'short' }).format({ days, hours, minutes: days ? 0 : total % 60 });
+}
+
 export class Engine {
   readonly store: Store;
   readonly library: Library;
@@ -211,6 +218,7 @@ export class Engine {
       case 'r': return this.requests.action(ctx, rest);
       case 'cfg': return this.requests.settings(ctx, rest);
       case 'lang': return this.#language(ctx, rest);
+      case 'queue': return this.#queue(ctx);
     }
     return { notice: ctx.say('expired') };
   }
@@ -237,15 +245,20 @@ export class Engine {
     return { stop: () => { stopped = true; clearTimeout(timer); } };
   }
 
-  async #queue({ say }: Context): Promise<Reply> {
+  async #queue({ say, lang }: Context): Promise<Reply> {
     const queue = await this.library.queue();
     if (!queue) return text(say('queueNone'));
     if (!queue.length) return text(say('queueEmpty'));
     const lines = queue.slice(0, 15).map((q) => {
-      const bar = '▓'.repeat(Math.round(q.percent / 10)).padEnd(10, '░');
-      return `${q.title}\n${bar} ${q.percent}%${q.timeLeft ? ` · ${say('timeLeft', { time: q.timeLeft })}` : ''}`;
+      const season = q.season === undefined ? '' : ` · ${q.season === 0 ? say('specials') : say('season', { n: q.season })}`;
+      const done = Math.floor(q.percent / 10);
+      return [
+        `${q.kind === 'movie' ? '🎬' : '📺'} ${q.title}${season}`,
+        `${'🟩'.repeat(done)}${'⬜'.repeat(10 - done)} ${q.percent}%`,
+        q.minutesLeft && `⏱ ${say('timeLeft', { time: duration(q.minutesLeft, lang) })}`,
+      ].filter(Boolean).join('\n');
     });
-    return { view: { title: say('queueTitle'), text: lines.join('\n\n') } };
+    return { view: { title: say('queueTitle'), text: lines.join('\n\n'), buttons: [[{ label: say('refresh'), action: 'queue' }]] } };
   }
 
   // People

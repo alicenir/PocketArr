@@ -109,8 +109,9 @@ describe('Discord', () => {
     assert.match(quality.body.embeds[0].description, /Which quality/);
     await press('8', find(quality.body, '1080p'));
     const done = await press('8', add.replace(':add', ':keep:1'));
-    assert.match(done.body.content, /asked the admin/);
-    assert.deepEqual([done.body.embeds, done.body.components], [[], []]);
+    assert.match(done.body.embeds[0].description, /asked the admin/);
+    assert.ok(done.body.embeds[0].image.url, 'the poster stays');
+    assert.deepEqual(done.body.components, []);
 
     // The alert reaches Dana in a private message.
     await w.admin.act('r:1:ok');

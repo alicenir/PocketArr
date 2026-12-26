@@ -132,6 +132,7 @@ export const es: Strings = {
   queueEmpty: 'No se está descargando nada.',
   queueNone: 'No puedo ver las descargas de este servidor.',
   timeLeft: 'quedan {time}',
+  refresh: '🔄 Actualizar',
 
   notAllowed: 'No puedes hacer eso.',
   inviteNeedsName: '¿Para quién es? Por ejemplo: {example}',

@@ -142,6 +142,7 @@ export const en = {
   queueEmpty: 'Nothing is downloading.',
   queueNone: "I can't see the downloads on this server.",
   timeLeft: '{time} left',
+  refresh: '🔄 Refresh',
 
   // Admin
   notAllowed: "You can't do that.",
