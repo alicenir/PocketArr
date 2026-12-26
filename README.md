@@ -33,7 +33,7 @@ You need [Docker](https://docs.docker.com/get-docker/), and Radarr, Sonarr or Se
 
 If a setting is missing or wrong, the log names it.
 
-**While the image is private,** Docker needs to sign in once before step 4. Make a GitHub token (classic) with only the
+**If Docker says access to the image is denied,** the image is still private and you need to sign in once. Make a GitHub token (classic) with only the
 `read:packages` permission, run this, and enter the token as the password:
 
 ```powershell

@@ -32,7 +32,7 @@ Status: all five steps below are built and tested against pretend servers. Not y
 
 - Try it with real Telegram, Discord, WhatsApp, Radarr, Sonarr and Seerr.
 - Build and run the Docker image once. GitHub does this on the first pull request.
-- Decide whether the image becomes public.
+- After the first publish, check that the image is public like the repo.
 - Have native speakers read the Hebrew, Arabic, Russian and Spanish texts.
 
 ### WhatsApp connection
