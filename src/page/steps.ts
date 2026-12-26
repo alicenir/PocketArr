@@ -11,6 +11,8 @@ const arr = (name: string, port: number): string[] => [
 Don't use \`localhost\`. Inside Docker, that means PocketArr itself.`,
 ];
 
+const COSTS = 'The company may charge for this. It is asked only when a message isn\'t simply a title, at most 100 times a day per person.';
+
 export const STEPS: Record<string, string[]> = {
   radarr: arr('Radarr', 7878),
   sonarr: arr('Sonarr', 8989),
@@ -59,9 +61,35 @@ export const STEPS: Record<string, string[]> = {
     'Make up a long random text as the **verify token**. Fill everything in below, then press **Test and save**.',
     'On WhatsApp\'s **Configuration** page at Meta, enter `https://your-address/webhooks/whatsapp` and the same verify token. Subscribe to **messages**.',
   ],
-  ai: [
-    'You don\'t need this. The bot already understands titles and sentences like “season 2 of Severance in 4K”.',
-    'Open the [Claude Console](https://platform.claude.com), create an API key and paste it below.',
-    'Anthropic charges for this. Claude is asked only when a message isn\'t simply a title, at most 100 times a day per person.',
+  claude: [
+    'You don\'t need any of this. The bot already understands titles and sentences like “season 2 of Severance in 4K”.',
+    'Open the [Claude Console](https://platform.claude.com), create an API key and paste it below. ' + COSTS,
+    'Choose a model and press **Test and save**. The test asks one short question.',
+  ],
+  openai: [
+    'Open [API keys](https://platform.openai.com/api-keys) at OpenAI, create a key and paste it below.',
+    'A ChatGPT subscription doesn\'t include this. ' + COSTS,
+    'Choose a model and press **Test and save**. The test asks one short question.',
+  ],
+  gemini: [
+    'Open [API keys](https://aistudio.google.com/apikey) in Google AI Studio, create a key and paste it below.',
+    'Google may use what you send without a paid plan to improve its products. ' + COSTS,
+    'Choose a model and press **Test and save**. The test asks one short question.',
+  ],
+  openrouter: [
+    'OpenRouter passes messages on to models of many companies, with one account.',
+    'Open [Keys](https://openrouter.ai/keys) at OpenRouter, create a key and paste it below. ' + COSTS,
+    'Choose a model and press **Test and save**. The test asks one short question.',
+  ],
+  ollama: [
+    'Free and private: the model runs on your own computer, and nothing is sent to a company. It needs a fairly strong computer, best with a graphics card.',
+    'Install [Ollama](https://ollama.com/download) and download a model there first.',
+    'For the address, use `http://host.docker.internal:11434` if Ollama runs on the same computer as PocketArr, or its address on your network. If there is no answer, switch on **Expose Ollama to the network** in Ollama\'s settings.',
+    'Press **Load all models**, choose one and press **Test and save**. The first answer can take a minute.',
+  ],
+  otherAi: [
+    'For services that work the same way as OpenAI, such as Groq, Mistral, DeepSeek or LM Studio. Their guides call this “OpenAI-compatible”.',
+    'Copy the **base URL** from the service\'s guide. It often ends in `/v1`.',
+    'Paste the key and the exact name of the model, and press **Test and save**. The test asks one short question.',
   ],
 };

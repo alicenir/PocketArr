@@ -127,7 +127,7 @@ export class SeerrLibrary implements Library {
     await this.#api.call('DELETE', `/media/${mediaInfo.id}`);
   }
 
-  async queue(): Promise<QueueItem[] | null> {
-    return this.#downloads?.kinds().length ? this.#downloads.queue() : null;
+  async queue(fresh = false): Promise<QueueItem[] | null> {
+    return this.#downloads?.kinds().length ? this.#downloads.queue(fresh) : null;
   }
 }

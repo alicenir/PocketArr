@@ -157,7 +157,7 @@ describe('the optional AI', () => {
   beforeEach(async () => {
     api = await serve(() => answer());
     const logs: string[] = [];
-    w = await world({ engine: { ai: new Ai({ apiKey: 'ai-key', model: 'claude-opus-5-6', baseURL: api.url }, (m) => logs.push(m)) } });
+    w = await world({ engine: { ai: new Ai({ vendor: 'claude', apiKey: 'ai-key', model: 'claude-opus-5-6', baseURL: api.url }, (m) => logs.push(m)) } });
   });
   afterEach(async () => { await w.close(); await api.close(); });
 

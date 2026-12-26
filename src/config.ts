@@ -1,6 +1,6 @@
 import type { CloudConfig } from './adapters/cloud.ts';
 import type { WahaConfig } from './adapters/waha.ts';
-import type { AiConfig } from './core/ai.ts';
+import { readAi, type AiConfig } from './core/vendors.ts';
 import { languages } from './lang/index.ts';
 import type { ArrConfig } from './library/arr.ts';
 
@@ -75,7 +75,9 @@ export function readConfig(env: Env): Config {
 
   const language = get('DEFAULT_LANGUAGE') ?? 'en';
   if (!(language in languages)) problems.push(`DEFAULT_LANGUAGE must be one of: ${Object.keys(languages).join(', ')}`);
-  const aiKey = get('ANTHROPIC_API_KEY');
+  // Without a key or a model it is simply off.
+  const ai = readAi(get);
+  if ('missing' in ai && ai.missing.startsWith('AI_VENDOR')) problems.push(ai.missing);
 
   if (problems.length) throw new ConfigError(problems);
   return {
@@ -87,7 +89,7 @@ export function readConfig(env: Env): Config {
     ...(sabnzbd && { sabnzbd }),
     ...(telegramToken && { telegram: { token: telegramToken } }),
     ...(discordToken && { discord: { token: discordToken } }),
-    ...(aiKey && { ai: { apiKey: aiKey, model: get('AI_MODEL') ?? 'claude-opus-5-6' } }),
+    ...(!('missing' in ai) && { ai }),
     ...(waha && { waha }),
     ...(cloud && { cloud }),
   };

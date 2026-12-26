@@ -1,5 +1,6 @@
-import Anthropic from '@anthropic-ai/sdk';
 import type { Env } from '../config.ts';
+import { Ai } from '../core/ai.ts';
+import { listModels, readAi, vendor, type AiConfig } from '../core/vendors.ts';
 import { Arr } from '../library/arr.ts';
 import { Sabnzbd } from '../library/sabnzbd.ts';
 import { SeerrLibrary } from '../library/seerr.ts';
@@ -27,7 +28,24 @@ function explain(error: unknown, name: string, url: string): string {
   return `No answer from ${name}. Check the address and the port, and that ${name} is running.`;
 }
 
-const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts) => Promise<Result>> = {
+function aiSettings(get: (name: string) => string, hosts: Hosts, needModel = true): AiConfig | { missing: string } {
+  const config = readAi((name) => get(name) || undefined, needModel);
+  return !('missing' in config) && config.vendor === 'claude' && hosts.anthropic ? { ...config, baseURL: hosts.anthropic } : config;
+}
+
+/** All models of the chosen AI company, for the list on the page. */
+export async function models(settings: Env, hosts: Hosts = HOSTS): Promise<{ models: { id: string; label: string }[] } | { error: string }> {
+  const config = aiSettings((name) => settings[name]?.trim() ?? '', hosts, false);
+  if ('missing' in config) return { error: config.missing };
+  try {
+    const found = await listModels(config);
+    return found.length ? { models: found } : { error: config.vendor === 'ollama' ? 'Ollama has no models yet. Download one there first.' : 'There are no models for this key.' };
+  } catch (error) {
+    return { error: (error as { status?: number }).status === 401 ? `${vendor(config.vendor).title} doesn't accept this key.` : `No list from ${vendor(config.vendor).title}. Check the address and the key.` };
+  }
+}
+
+const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts, thorough: boolean) => Promise<Result>> = {
   radarr: (get) => arr('movie', 'Radarr', get),
   sonarr: (get) => arr('series', 'Sonarr', get),
 
@@ -88,17 +106,32 @@ const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts) => Pr
     return no(`WAHA is busy (${String(body.status).toLowerCase()}). Try again in a moment.`);
   },
 
-  async ai(get, hosts) {
-    if (!get('ANTHROPIC_API_KEY')) return no('Fill in the key first.');
-    const client = new Anthropic({ apiKey: get('ANTHROPIC_API_KEY'), timeout: 10_000, maxRetries: 0, ...(hosts.anthropic ? { baseURL: hosts.anthropic } : {}) });
+  async ai(get, hosts, thorough) {
+    const config = aiSettings(get, hosts);
+    if ('missing' in config) return no(config.missing);
+    const { title, address } = vendor(config.vendor);
+    const name = title.charAt(0).toUpperCase() + title.slice(1);
     try {
-      // Costs nothing.
-      const model = await client.models.retrieve(get('AI_MODEL') || 'claude-opus-5-6');
-      return { ok: true, text: `Connected. Uses ${model.display_name}.` };
+      // Asking costs a little, so only when someone presses the button. Looking at the list is free.
+      if (!thorough) {
+        const models = await listModels(config);
+        const known = models.find((m) => m.id === config.model || m.id === `${config.model}:latest`);
+        return { ok: true, text: `Connected to ${title}. Uses ${known?.label ?? config.model}.` };
+      }
+      const answer = await new Ai(config, () => {}).ask('the movie where an astronaut is stuck on Mars and grows potatoes');
+      return answer && 'title' in answer
+        ? { ok: true, text: `${name} works. It was asked for the movie about an astronaut stuck on Mars, and said “${answer.title}”.` }
+        : no(`${name} answered, but didn't understand the test question. Choose another model.`);
     } catch (error) {
-      if (error instanceof Anthropic.AuthenticationError) return no("Anthropic doesn't know this key.");
-      if (error instanceof Anthropic.NotFoundError) return no('This key works, but there is no model with that name.');
-      return no('No answer from Anthropic. Try again later.');
+      const status = (error as { status?: number }).status;
+      if (status === 401) return no(`${name} doesn't accept this key.`);
+      if (status === 402 || status === 429) return no(`${name} knows this key, but refuses for now. There may be no credit left, or too many messages were sent.`);
+      if (status === 403) return no(`${name} doesn't allow this key to use ${config.model || 'this'}.`);
+      if (status === 404) return no(address ? 'The address or the name of the model is wrong.' : 'This key works, but there is no model with that name.');
+      if (status) return no(`${name} answered with error ${status}. Try another model.`);
+      if (error instanceof SyntaxError || /stopped with|declined|not JSON/.test((error as Error).message)) return no(`${name} gave no usable answer. Choose another model.`);
+      if (/^https?:\/\/(localhost|127\.0\.0\.1)\b/i.test(config.baseURL ?? '')) return no(explain(error, name, config.baseURL!));
+      return no(`No answer from ${title}. ${address ? 'Check the address, and that it is running.' : 'Try again later.'}`);
     }
   },
 };
@@ -119,12 +152,12 @@ async function arr(kind: 'movie' | 'series', name: string, get: (name: string) =
 
 const NAMES: Record<string, string> = { telegram: 'Telegram', discord: 'Discord', whatsapp: 'WhatsApp' };
 
-/** Really connects, with settings that may not be saved yet. */
-export async function probe(group: string, settings: Env, hosts: Hosts = HOSTS): Promise<Result> {
+/** Really connects, with settings that may not be saved yet. `thorough` may cost a little. */
+export async function probe(group: string, settings: Env, hosts: Hosts = HOSTS, thorough = false): Promise<Result> {
   const check = CHECKS[group];
   if (!check) return no('There is nothing to test here.');
   try {
-    return await check((name) => settings[name]?.trim() ?? '', hosts);
+    return await check((name) => settings[name]?.trim() ?? '', hosts, thorough);
   } catch {
     return no(`No answer from ${NAMES[group] ?? 'the server'}. Check the address and the internet connection.`);
   }

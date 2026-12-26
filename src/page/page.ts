@@ -1,10 +1,12 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Web, WebRequest, WebResponse } from '../adapters/web.ts';
+import type { Env } from '../config.ts';
 import { randomCode } from '../core/store.ts';
+import { readAi } from '../core/vendors.ts';
 import type { AppName, Runtime } from '../runtime.ts';
-import { FIELDS, GROUPS, readable } from './fields.ts';
-import { HOSTS, probe, type Hosts, type Result } from './probe.ts';
+import { FIELDS, GROUPS, readable, type Group } from './fields.ts';
+import { HOSTS, models, probe, type Hosts, type Result } from './probe.ts';
 
 const HOUR = 3_600_000;
 const SIGNED_IN = 12 * HOUR;
@@ -56,7 +58,8 @@ export class Page {
       return json({}, 200, { 'Set-Cookie': `${COOKIE}=; Path=/; Max-Age=0` });
     }));
     web.routes.set('/api/status', (r) => this.#inside(r, 'GET', async () => json(await this.#status())));
-    web.routes.set('/api/test', (r) => this.#inside(r, 'POST', async (body) => json(await probe(String(body.group), this.#runtime.settings(this.#merged(body.values)), this.#hosts))));
+    web.routes.set('/api/test', (r) => this.#inside(r, 'POST', async (body) => json(await probe(String(body.group), this.#runtime.settings(this.#merged(body.values)), this.#hosts, true))));
+    web.routes.set('/api/models', (r) => this.#inside(r, 'POST', async (body) => json(await models(this.#runtime.settings(this.#merged(body.values)), this.#hosts))));
     web.routes.set('/api/save', (r) => this.#inside(r, 'POST', async (body) => {
       const { saved, problems } = await this.#runtime.save(this.#changes(body.values));
       this.#checked.clear();
@@ -143,6 +146,7 @@ export class Page {
       problems: this.#runtime.problems.map(readable),
       groups: GROUPS.map((group) => ({
         ...group,
+        isUsed: this.#isUsed(group, settings),
         fields: group.fields.map((field) => ({
           ...field,
           isSet: !!settings[field.name],
@@ -154,11 +158,17 @@ export class Page {
     };
   }
 
+  #isUsed(group: Group, settings: Env): boolean {
+    if (group.id === 'whatsapp') return !!settings.WHATSAPP_MODE;
+    if (group.id === 'ai') return !('missing' in readAi((name) => settings[name]?.trim() || undefined));
+    return group.fields.some((f) => f.secret && !!settings[f.name]);
+  }
+
   // Status
 
   async #status() {
     const settings = this.#runtime.settings();
-    const used = GROUPS.filter((g) => g.canTest && (g.id === 'whatsapp' ? settings.WHATSAPP_MODE : g.fields.some((f) => f.secret && settings[f.name])));
+    const used = GROUPS.filter((g) => g.canTest && this.#isUsed(g, settings));
     const services = await Promise.all(used.map(async (group) => {
       const result = await this.#look(group.id, group.fields.map((f) => settings[f.name] ?? '').join('\n'));
       const problem = result.ok && group.section === 'chat' ? this.#runtime.appProblem(group.id as AppName) : null;

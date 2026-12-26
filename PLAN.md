@@ -17,8 +17,8 @@ Status: all five steps below are built and tested against pretend servers. Not y
 - Connects directly to Radarr and Sonarr, or to Seerr. Both are supported.
 
 - Approval for members is on at first, with limits of 10 movies and 5 shows per member in 7 days.
-- Plain sentences are read by fixed rules. Claude is optional and only asked when those words aren't a title.
-- Claude can also suggest titles. Every idea is looked up first, so only titles that can be added are shown.
+- Plain sentences are read by fixed rules. An AI is optional and only asked when those words aren't a title.
+- The AI can also suggest titles. Claude, OpenAI, Gemini, OpenRouter, Ollama and compatible services all work. Every idea is looked up first, so only titles that can be added are shown.
 - Languages: English, Hebrew, Arabic, Russian, Spanish.
 
 ### Build order

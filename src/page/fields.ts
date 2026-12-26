@@ -1,4 +1,5 @@
 import { languages } from '../lang/index.ts';
+import { vendor, type VendorId } from '../core/vendors.ts';
 import { STEPS } from './steps.ts';
 
 export interface Field {
@@ -9,6 +10,8 @@ export interface Field {
   placeholder?: string;
   hint?: string;
   options?: [value: string, label: string][];
+  /** A choice of AI models, which can be loaded from the company. */
+  models?: boolean;
   /** Shown only when another setting has this value. */
   when?: [name: string, value: string];
   /** For a choice: the steps that go with each value. */
@@ -29,6 +32,17 @@ const server = (id: string, title: string, port: number, help: string): Group =>
 };
 const waha: Field['when'] = ['WHATSAPP_MODE', 'waha'];
 const cloud: Field['when'] = ['WHATSAPP_MODE', 'cloud'];
+
+/** The settings of one AI company, shown when it is chosen. */
+const ai = (id: VendorId, hint?: string, address?: string): Field[] => {
+  const v = vendor(id);
+  const when: Field['when'] = ['AI_VENDOR', id];
+  return [
+    ...(v.address ? [{ name: v.address, label: 'Address', placeholder: address!, when }] : []),
+    { name: v.key, label: 'API key', secret: true, when, ...(v.address ? { hint: id === 'ollama' ? 'Ollama at home needs none.' : 'Leave empty if the service needs none.' } : {}) },
+    { name: v.model, label: 'Model', when, ...(hint ? { hint } : {}), ...(id === 'other' ? {} : { models: true, options: [...(v.standard ? [] : [['', 'Choose a model'] as [string, string]]), ...v.models] }) },
+  ];
+};
 
 export const GROUPS: Group[] = [
   server('radarr', 'Radarr', 7878, 'Finds and downloads movies.'),
@@ -62,10 +76,19 @@ export const GROUPS: Group[] = [
     fields: [{ name: 'DEFAULT_LANGUAGE', label: 'Language', options: Object.entries(languages).map(([code, l]) => [code, l.languageName]) }],
   },
   {
-    id: 'ai', title: 'Claude', section: 'more', canTest: true, help: 'Optional and paid. Understands descriptions such as “the one where he is stuck on Mars”, and suggests titles, such as “five great mafia movies”. Only the text of the message is sent.', steps: STEPS.ai!,
+    id: 'ai', title: 'AI assistant', section: 'more', canTest: true, help: 'Optional. Understands descriptions such as “the one where he is stuck on Mars”, and suggests titles, such as “five great mafia movies”. Only the text of the message is sent.',
     fields: [
-      { name: 'ANTHROPIC_API_KEY', label: 'API key', secret: true },
-      { name: 'AI_MODEL', label: 'Model', placeholder: 'claude-opus-5-6', hint: 'Claude Opus 5.6 keeps data for 30 days.' },
+      {
+        name: 'AI_VENDOR', label: 'Company',
+        options: [['claude', 'Claude (Anthropic)'], ['openai', 'OpenAI (ChatGPT)'], ['gemini', 'Google Gemini'], ['openrouter', 'OpenRouter (many companies, one key)'], ['ollama', 'Ollama (on your own computer)'], ['other', 'Another service']],
+        steps: { claude: STEPS.claude!, openai: STEPS.openai!, gemini: STEPS.gemini!, openrouter: STEPS.openrouter!, ollama: STEPS.ollama!, other: STEPS.otherAi! },
+      },
+      ...ai('claude', 'Some models, such as Claude Opus 5.6, keep data for 30 days.'),
+      ...ai('openai'),
+      ...ai('gemini'),
+      ...ai('openrouter'),
+      ...ai('ollama', 'Bigger models understand more, but answer slower.', 'http://host.docker.internal:11434'),
+      ...ai('other', 'Exactly as the service writes it.', 'https://api.groq.com/openai/v1'),
     ],
   },
 ];

@@ -36,6 +36,14 @@ describe('SABnzbd', () => {
     assert.equal(await w.admin.send('/queue'), 'Nothing is downloading.');
   });
 
+  it('shows the numbers of SABnzbd itself, to everyone', async () => {
+    const dana = await w.join('Dana');
+    Object.assign(sab.state.slots[0]!, { mb: '8192.00', mbleft: '4096.00', timeleft: '1:02:30:01' });
+    for (const person of [w.admin, dana]) assert.match(await person.send('/queue'), /50%\n💾 4 GB of 8 GB left\n⏱ /);
+    Object.assign(sab.state.slots[0]!, { mbleft: '1024.00', timeleft: '0:04:10' });
+    for (const person of [w.admin, dana]) assert.match(await person.press('Refresh'), /88%\n💾 1 GB of 8 GB left\n⏱ 5 min left$/);
+  });
+
   it('is only for admins and moderators', async () => {
     const dana = await w.join('Dana');
     assert.match(await dana.send('/queue'), /Dune/);

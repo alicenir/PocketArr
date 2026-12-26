@@ -1,6 +1,6 @@
-import Anthropic from '@anthropic-ai/sdk';
 import type { Kind } from '../library/types.ts';
 import type { Meaning, Talk } from './understand.ts';
+import { asker, vendor, type AiConfig, type Asker } from './vendors.ts';
 
 const DAY = 24 * 3_600_000;
 const PER_PERSON = 100;
@@ -40,19 +40,23 @@ ideas: only for "suggest", otherwise empty. Real, released titles that fit, best
 
 export interface Idea { title: string; year: number; kind: Kind }
 export type Understood = Meaning | { talk: Talk } | { ideas: Idea[]; quality: string | null };
-export interface AiConfig { apiKey: string; model: string; baseURL?: string }
 
 /** Optional. Understands sentences that the fixed rules don't. Only the message text is sent, never who wrote it. */
 export class Ai {
-  readonly #client: Anthropic;
-  readonly #model: string;
+  readonly #ask: Asker;
+  readonly #name: string;
   readonly #log: (message: string) => void;
   readonly #used = new Map<number, { day: number; count: number }>();
 
   constructor(config: AiConfig, log: (message: string) => void) {
-    this.#client = new Anthropic({ apiKey: config.apiKey, timeout: 20_000, maxRetries: 1, ...(config.baseURL ? { baseURL: config.baseURL } : {}) });
-    this.#model = config.model;
+    this.#ask = asker(config);
+    this.#name = `${vendor(config.vendor).title} (${config.model})`;
     this.#log = log;
+  }
+
+  /** Throws when something is wrong. */
+  async ask(text: string): Promise<Understood | null> {
+    return read(await this.#ask(SYSTEM, text.slice(0, 500), SCHEMA));
   }
 
   /** null when it can't help, so the fixed rules take over. */
@@ -63,26 +67,15 @@ export class Ai {
     if (count >= PER_PERSON) return null;
     this.#used.set(userId, { day, count: count + 1 });
     try {
-      const response = await this.#client.beta.messages.create({
-        model: this.#model,
-        max_tokens: 3000,
-        betas: ['server-side-fallback-2026-07-01'],
-        // If the model declines, Anthropic lets another one answer in the same call.
-        fallbacks: 'default',
-        output_config: { effort: 'low', format: { type: 'json_schema', schema: SCHEMA } },
-        system: SYSTEM,
-        messages: [{ role: 'user', content: text.slice(0, 500) }],
-      });
-      if (response.stop_reason !== 'end_turn') throw new Error(`stopped with ${response.stop_reason}`);
-      const answer = response.content.findLast((block) => block.type === 'text');
-      return read(JSON.parse(answer?.text ?? ''));
+      return await this.ask(text);
     } catch (error) {
-      this.#log(`The AI could not help, using the fixed rules: ${(error as Error).message}`);
+      this.#log(`The AI could not help, using the fixed rules. ${this.#name}: ${(error as Error).message}`);
       return null;
     }
   }
 }
 
+/** Never trusts the answer: some models only roughly follow the schema. */
 function read(raw: any): Understood | null {
   const quality = String(raw.quality ?? '') || null;
   if (raw.intent === 'suggest') {

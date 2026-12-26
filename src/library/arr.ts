@@ -63,11 +63,16 @@ function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
   };
 }
 
+export const percentDone = (size: number, left: number) => (size ? Math.min(Math.max(Math.round((1 - left / size) * 100), 0), 100) : 0);
+
 /** Reads "00:01:59" or "1.02:30:00" (one day and more), rounded up. */
 function minutes(time = ''): number {
   const [, d = 0, h = 0, m = 0, s = 0] = /^(?:(\d+)\.)?(\d+):(\d+):(\d+)/.exec(time) ?? [];
   return Math.ceil(Number(d) * 1440 + Number(h) * 60 + Number(m) + Number(s) / 60);
 }
+
+const FRESH_FOR = 3000;
+const MAX_WAIT = 4000;
 
 /** Talks to Radarr (movies) or Sonarr (series). Their APIs are the same apart from a few names. */
 export class Arr {
@@ -76,6 +81,7 @@ export class Arr {
   readonly #path: string;
   readonly #idName: 'tmdbId' | 'tvdbId';
   readonly #rootFolder: string | undefined;
+  #asked: { at: number; done: Promise<void> } | undefined;
 
   constructor(kind: Kind, config: ArrConfig) {
     this.kind = kind;
@@ -177,7 +183,25 @@ export class Arr {
     if (owned) await this.#api.call('DELETE', `${this.#path}/${owned.id}`, { query: { deleteFiles: true } });
   }
 
-  async queue(): Promise<QueueItem[]> {
+  /** Makes it look at the download programs now. When that fails or takes long, the older numbers have to do. */
+  #refresh(): Promise<void> {
+    // Several people looking at once need only one.
+    if (this.#asked && this.#asked.at > Date.now() - FRESH_FOR) return this.#asked.done;
+    const look = async () => {
+      const end = Date.now() + MAX_WAIT;
+      let command = await this.#api.call<{ id?: number; status?: string }>('POST', '/command', { body: { name: 'RefreshMonitoredDownloads' } });
+      while (command?.id && (command.status === 'queued' || command.status === 'started') && Date.now() < end) {
+        await new Promise((next) => setTimeout(next, 250));
+        command = await this.#api.get(`/command/${command.id}`);
+      }
+    };
+    const tooLong = new Promise<void>((stop) => { setTimeout(stop, MAX_WAIT).unref(); });
+    this.#asked = { at: Date.now(), done: Promise.race([look().catch(() => {}), tooLong]) };
+    return this.#asked.done;
+  }
+
+  async queue(fresh = false): Promise<QueueItem[]> {
+    if (fresh) await this.#refresh();
     const include = this.kind === 'movie' ? 'includeMovie' : 'includeSeries';
     const { records } = await this.#api.get<ArrQueue>('/queue', { page: 1, pageSize: 50, [include]: true });
     // Sonarr lists every episode, also when a whole season is one download.
@@ -191,8 +215,9 @@ export class Arr {
         kind: this.kind,
         title: first.movie?.title ?? first.series?.title ?? first.title ?? '?',
         season: first.seasonNumber,
-        percent: size ? Math.min(Math.max(Math.round((1 - left / size) * 100), 0), 100) : 0,
+        percent: percentDone(size, left),
         ids: group.flatMap((r) => r.downloadId ?? []),
+        parts: group.map((r) => ({ id: r.downloadId, size: r.size ?? 0, left: Math.max(r.sizeleft ?? 0, 0) })),
         size,
         left: Math.max(left, 0),
         minutesLeft: Math.max(...group.map((r) => minutes(r.timeleft))) || undefined,
@@ -225,8 +250,8 @@ export class ArrLibrary implements Library {
   qualities(kind: Kind): Promise<Quality[]> { return this.#for(kind).qualities(); }
   add(options: AddOptions): Promise<void> { return this.#for(options.kind).add(options); }
   remove(kind: Kind, key: number): Promise<void> { return this.#for(kind).remove(key); }
-  async queue(): Promise<QueueItem[] | null> {
-    const lists = await Promise.all([this.#movie, this.#series].filter((a) => a !== undefined).map((a) => a.queue()));
+  async queue(fresh = false): Promise<QueueItem[] | null> {
+    const lists = await Promise.all([this.#movie, this.#series].filter((a) => a !== undefined).map((a) => a.queue(fresh)));
     return lists.length ? lists.flat() : null;
   }
 }

@@ -1,4 +1,5 @@
 import type { Sabnzbd, SabnzbdQueue } from '../library/sabnzbd.ts';
+import { percentDone } from '../library/arr.ts';
 import type { Library, QueueItem } from '../library/types.ts';
 import { atLeast, duration, fileSize, text, type Context } from './context.ts';
 import type { Button, Reply } from './types.ts';
@@ -9,6 +10,19 @@ const FORGET_AFTER = 5 * 60_000;
 
 /** A download, with what SABnzbd can still change about it. */
 interface Download extends QueueItem { active: string[]; paused: boolean }
+
+/** Radarr and Sonarr repeat what SABnzbd said a while ago, so what SABnzbd says itself comes first. */
+function live(q: QueueItem, sab: SabnzbdQueue): QueueItem {
+  const now = q.parts.map((p) => (p.id === undefined ? undefined : sab.downloads.get(p.id)));
+  if (!now.some((d) => d?.size)) return q;
+  const parts = q.parts.map((p, i) => (now[i]?.size ? { ...p, size: now[i].size, left: now[i].left } : p));
+  const size = parts.reduce((sum, p) => sum + p.size, 0);
+  const left = parts.reduce((sum, p) => sum + p.left, 0);
+  // SABnzbd counts what comes before a download too, so the last one tells when all are done.
+  const time = Math.max(...now.map((d) => d?.minutesLeft ?? 0));
+  const elsewhere = now.some((d) => !d) ? q.minutesLeft ?? 0 : 0;
+  return { ...q, parts, size, left, percent: percentDone(size, left), minutesLeft: Math.max(time, elsewhere) || undefined };
+}
 
 /** What is downloading, with buttons for admins and moderators when SABnzbd is connected. */
 export class Downloads {
@@ -23,18 +37,18 @@ export class Downloads {
     this.#log = log;
   }
 
-  async #load({ user }: Context): Promise<{ list: Download[] | null; sab: SabnzbdQueue | null; down: boolean }> {
+  async #load({ user }: Context, fresh = false): Promise<{ list: Download[] | null; sab: SabnzbdQueue | null; down: boolean }> {
     const mayChange = !!this.#sabnzbd && atLeast(user, 'mod');
     const [queue, sab] = await Promise.all([
-      this.#library.queue(),
-      mayChange ? this.#sabnzbd!.queue().catch((error: Error) => { this.#log(error.message); return null; }) : null,
+      this.#library.queue(fresh),
+      this.#sabnzbd?.queue().catch((error: Error) => { this.#log(error.message); return null; }) ?? null,
     ]);
     for (const [id, time] of this.#deleted) if (time < Date.now() - FORGET_AFTER) this.#deleted.delete(id);
     const list = queue?.filter((q) => !q.ids.length || !q.ids.every((id) => this.#deleted.has(id))).map((q) => {
-      const active = q.ids.filter((id) => sab?.downloads.has(id));
-      return { ...q, active, paused: active.length > 0 && active.every((id) => sab!.downloads.get(id)!.paused) };
+      const active = mayChange ? q.ids.filter((id) => sab?.downloads.has(id)) : [];
+      return { ...(sab ? live(q, sab) : q), active, paused: active.length > 0 && active.every((id) => sab!.downloads.get(id)!.paused) };
     });
-    return { list: list ?? null, sab, down: mayChange && !sab };
+    return { list: list ?? null, sab: mayChange ? sab : null, down: mayChange && !sab };
   }
 
   #name({ say }: Context, q: QueueItem): string {
@@ -61,9 +75,9 @@ export class Downloads {
   }
 
   /** `news` is said first, for example what was just deleted. */
-  async show(ctx: Context, news?: string): Promise<Reply> {
+  async show(ctx: Context, news?: string, fresh = false): Promise<Reply> {
     const { say } = ctx;
-    const { list, sab, down } = await this.#load(ctx);
+    const { list, sab, down } = await this.#load(ctx, fresh);
     if (!list) return text(say('queueNone'));
     const shown = list.slice(0, SHOWN);
     const active = shown.filter((q) => q.active.length);

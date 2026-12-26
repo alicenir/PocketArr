@@ -194,7 +194,7 @@ export class Engine {
       case 'ask': return rest ? this.#plain(ctx, rest) : text(this.#helpText(ctx));
       case 'quality': return this.qualities.overview(ctx);
       case 'qualities': return this.qualities.permissionAction(ctx, []);
-      case 'queue': return this.downloads.show(ctx);
+      case 'queue': return this.downloads.show(ctx, undefined, true);
       case 'requests': return this.requests.mine(ctx);
       case 'pending': return this.requests.pending(ctx);
       case 'settings': return this.requests.settings(ctx, []);
@@ -217,7 +217,7 @@ export class Engine {
       case 'r': return this.requests.action(ctx, rest);
       case 'cfg': return this.requests.settings(ctx, rest);
       case 'lang': return this.#language(ctx, rest);
-      case 'queue': return this.downloads.show(ctx);
+      case 'queue': return this.downloads.show(ctx, undefined, true);
       case 'dl': return this.downloads.action(ctx, rest);
     }
     return { notice: ctx.say('expired') };

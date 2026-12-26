@@ -44,6 +44,8 @@ export interface QueueItem {
   percent: number;
   /** What the download program calls its downloads. */
   ids: string[];
+  /** The size of each download, when there are several. The id is missing before the download program has it. */
+  parts: { id?: string | undefined; size: number; left: number }[];
   /** In bytes. 0 while it is unknown. */
   size: number;
   left: number;
@@ -67,7 +69,8 @@ export interface Library {
   qualities(kind: Kind): Promise<Quality[]>;
   add(options: AddOptions): Promise<void>;
   remove(kind: Kind, key: number): Promise<void>;
-  queue(): Promise<QueueItem[] | null>;
+  /** `fresh` first lets the servers ask their download programs, which they otherwise do once a minute. */
+  queue(fresh?: boolean): Promise<QueueItem[] | null>;
 }
 
 export class LibraryError extends Error {

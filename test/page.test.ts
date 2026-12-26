@@ -202,7 +202,7 @@ it('has steps for every service, and says why localhost fails', async () => {
   const { groups, hasAdmin } = (await p.ask('/api/state')).body;
   assert.equal(hasAdmin, false);
   for (const g of groups) {
-    const lists = g.id === 'whatsapp' ? Object.values(g.fields[0].steps) : g.id === 'language' ? [] : [g.steps];
+    const lists = g.fields[0].steps ? Object.values(g.fields[0].steps) : g.id === 'language' ? [] : [g.steps];
     for (const steps of lists as string[][]) assert.ok(steps.length >= 3, g.id);
   }
   const { body } = await p.ask('/api/test', { group: 'radarr', values: { RADARR_URL: 'http://localhost:1', RADARR_API_KEY: 'x' } });

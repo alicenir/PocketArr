@@ -175,13 +175,25 @@ On WhatsApp, leave out the slash.
 
 ## Optional: smarter understanding
 
-PocketArr understands sentences such as *season 2 of Severance in 4K* by itself. With an Anthropic API key it can also handle
-descriptions, such as *the one where he is stuck on Mars*, and suggest titles for messages such as *five great mafia movies* or *something like Breaking Bad*. Put a key from the [Claude Console](https://platform.claude.com) on the setup page, under **Extras**.
+PocketArr understands sentences such as *season 2 of Severance in 4K* by itself. With an AI it can also handle descriptions,
+such as *the one where he is stuck on Mars*, and suggest titles for messages such as *five great mafia movies* or
+*something like Breaking Bad*. Choose one on the setup page, under **Extras → AI assistant**:
 
-- Anthropic charges for this. Claude is only asked when the message isn't simply a title, at most 100 times a day per person.
+| Company | Where to get a key | Good to know |
+|---|---|---|
+| Claude | [Claude Console](https://platform.claude.com) | Used when you choose nothing else. Some models, such as Claude Opus 5.6, keep data for 30 days |
+| OpenAI | [API keys](https://platform.openai.com/api-keys) | A ChatGPT subscription doesn't include this |
+| Google Gemini | [AI Studio](https://aistudio.google.com/apikey) | Without a paid plan, Google may use what you send to improve its products |
+| OpenRouter | [Keys](https://openrouter.ai/keys) | Models of many companies with one key |
+| Ollama | None needed | Runs on your own computer. Free and private, but needs a fairly strong computer |
+| Another service | At that service | Anything “OpenAI-compatible”, such as Groq, Mistral, DeepSeek or LM Studio |
+
+- **Load all models** shows every model your key can use.
+- Most companies charge for this. The AI is only asked when the message isn't simply a title, at most 100 times a day per person.
+- **Test and save** asks one short question to see whether the model is good enough.
 - Only the text of the message is sent, never the person's name or number.
-- The model used at first, Claude Opus 5.6, keeps data for 30 days. Choose another with `AI_MODEL`.
-- If the model declines a message, Anthropic lets another Claude model answer it in the same request.
+- Each company keeps its own key, so you can switch back without pasting it again.
+- If the AI doesn't answer, the bot goes on with its built-in rules.
 
 ---
 

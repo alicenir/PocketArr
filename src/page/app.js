@@ -55,7 +55,7 @@ let drafts = {};
 /** Parts of the current screen that follow the status. */
 let live = [];
 
-const isFilledIn = (g) => (g.id === 'whatsapp' ? !!g.fields[0].value : g.fields.some((f) => f.secret && f.isSet));
+const isFilledIn = (g) => g.isUsed;
 const inSection = (id) => state.groups.filter((g) => g.section === id);
 const serviceOf = (id) => status?.services?.find((s) => s.id === id);
 
@@ -163,14 +163,18 @@ function serviceForm(g, saved) {
         placeholder: f.secret && f.isSet ? (f.fixed ? '••••••••' : 'Saved. Type to replace it.') : f.placeholder ?? '',
         oninput: () => { drafts[f.name] = control.value; },
       });
-    control.value = drafts[f.name] ?? (f.value || (f.options ? f.options[0][0] : ''));
+    const wanted = drafts[f.name] ?? (f.value || (f.options ? f.options[0][0] : ''));
+    // A model from the full list, chosen earlier.
+    if (f.models && !f.options.some(([value]) => value === wanted)) control.append(el('option', { value: wanted }, wanted));
+    control.value = wanted;
+    const all = f.models && !f.fixed && el('button', { type: 'button', className: 'link', onclick: () => void loadModels(f, control, all) }, 'Load all models');
     const eye = f.secret && !f.fixed && el('button', {
       type: 'button', className: 'link', 'aria-label': `Show ${f.label}`,
       onclick: () => { const hidden = control.type === 'password'; control.type = hidden ? 'text' : 'password'; eye.textContent = hidden ? 'Hide' : 'Show'; },
     }, 'Show');
     const hint = f.fixed ? 'Set in .env or Portainer. Change it there.' : f.hint;
     if (hint) control.setAttribute('aria-describedby', `${id}-hint`);
-    const box = el('div', { className: 'field' }, el('div', { className: 'label' }, el('label', { htmlFor: id }, f.label), eye), control, hint && el('p', { className: 'hint', id: `${id}-hint` }, hint));
+    const box = el('div', { className: 'field' }, el('div', { className: 'label' }, el('label', { htmlFor: id }, f.label), eye, all), control, hint && el('p', { className: 'hint', id: `${id}-hint` }, hint));
     controls.set(f.name, { f, box, control });
     return box;
   });
@@ -206,6 +210,21 @@ function serviceForm(g, saved) {
     await work();
     for (const b of buttons.querySelectorAll('button')) b.disabled = false;
   };
+  async function loadModels(f, control, button) {
+    button.disabled = true;
+    say('quiet', 'Loading the models…');
+    const answer = await call('/api/models', { values: values() });
+    button.disabled = false;
+    if (answer.left) return;
+    if (answer.error) return say('bad', answer.error);
+    const chosen = control.value;
+    const list = answer.models.map((m) => [m.id, m.label]);
+    if (!list.some(([value]) => value === chosen)) list.unshift(f.options.find(([value]) => value === chosen) ?? [chosen, chosen]);
+    control.replaceChildren(...list.map(([value, label]) => el('option', { value }, label)));
+    control.value = chosen;
+    say('quiet', `${answer.models.length} models are in the list now.`);
+    control.focus();
+  }
   async function save(changes) {
     say('quiet', 'Saving…');
     const answer = await call('/api/save', { values: changes });
