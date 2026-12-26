@@ -1,0 +1,50 @@
+# PocketArr
+
+A bot for requesting movies and shows from Radarr and Sonarr by chat.
+
+Status: planning. No code yet.
+
+## Decided
+
+- Works with Telegram, Discord and WhatsApp.
+- Comes with detailed instructions for connecting each app: [docs/CONNECT.md](docs/CONNECT.md), a draft to be tested against the real app.
+- Quality can be chosen for each request, and one can be saved as the default.
+- Separate default quality for movies and for shows, set by each person.
+- With a default saved, Add uses it right away. A "Change quality" button covers exceptions.
+- The admin chooses which qualities other people can pick.
+- New TypeScript code in one Docker container: a shared core with a small adapter per chat app.
+- People join with a one-time invite code instead of a shared password, and can link their other chat apps.
+- Connects directly to Radarr and Sonarr, or to Seerr. Both are supported.
+
+### Build order
+
+1. Telegram: search, season picker, quality defaults, working roles, a separate session per person, tests.
+2. "Ready to watch" alerts, admin approval, request limits.
+3. Discord: the same flow with slash commands and buttons, and one profile per person across apps.
+4. WhatsApp: the same flow with numbered replies.
+5. Hebrew and other languages, plain-language requests.
+
+### WhatsApp connection
+
+Both are supported, and the person who runs PocketArr picks one.
+
+- Suggested for home use: WAHA (unofficial, QR code) on a spare number. The number could be banned, so never a main number.
+- Alternative: Meta's official Cloud API. Needs a business account and a public HTTPS address.
+  1,000 free replies a month per number, then paid (checked 2026-12-26).
+
+## Lessons from butlarr (https://github.com/TrimVis/butlarr)
+
+Keep: poster cards with buttons for next, previous, quality and add.
+
+Avoid:
+
+- Role checks switched off by a leftover `and False` in `tg_handler/auth.py`.
+- Titles with an apostrophe break the command parser.
+- A series search with no results crashes.
+- Search state saved per chat, so people in a group overwrite each other.
+
+## API notes
+
+- Sonarr, chosen seasons only: set `monitored` on each season and send `addOptions.monitor = "skip"`,
+  which makes Sonarr use the season flags (seen in Sonarr's `EpisodeMonitoredService.cs`).
+- Queue paging uses `page` and `pageSize`.

@@ -1,0 +1,18 @@
+# secrets and local data
+.env
+.env.*
+!.env.example
+data/
+sessions/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+
+# build and tools
+node_modules/
+dist/
+coverage/
+*.log
+docker-compose.override.yml
+.claude/settings.local.json
