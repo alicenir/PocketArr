@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import type { Platform, View } from '../src/core/types.ts';
-import { Person, world } from './fakes.ts';
+import { ArrLibrary } from '../src/library/arr.ts';
+import { SeerrLibrary } from '../src/library/seerr.ts';
+import { Person, serve, world } from './fakes.ts';
 
 type World = Awaited<ReturnType<typeof world>>;
 
@@ -117,6 +119,40 @@ describe('requests', () => {
     await check();
     assert.match(to('Dana')[1]!, /: Season 2\./);
     assert.match(await dana.send('/requests'), /✅ Ready/);
+  });
+
+  it('tells at once with Seerr, which itself notices only much later', async () => {
+    const seerr = await serve(({ path }) => {
+      if (path.endsWith('/movie/438631')) return { id: 438631, title: 'Dune', releaseDate: '2021-01-01', mediaInfo: { id: 1, status: 3 } };
+      if (path.endsWith('/tv/371981')) return { id: 371981, name: 'Severance', externalIds: { tvdbId: 371980 }, seasons: [{ seasonNumber: 1 }, { seasonNumber: 2 }], mediaInfo: { id: 2, status: 3, seasons: [{ seasonNumber: 1, status: 3 }, { seasonNumber: 2, status: 3 }] } };
+      return undefined;
+    });
+    const arr = new ArrLibrary({ url: w.radarr.url, apiKey: 'rkey' }, { url: w.sonarr.url, apiKey: 'skey' });
+    const library = new SeerrLibrary({ url: seerr.url, apiKey: 'k' }, arr);
+    try {
+      assert.equal((await library.get('movie', 438631, 'en'))!.available, false);
+      w.radarr.state.movies.push({ id: 1, tmdbId: 438631, title: 'Dune', monitored: true, hasFile: true });
+      assert.equal((await library.get('movie', 438631, 'en'))!.available, true);
+      const season = (seasonNumber: number, episodeFileCount: number) => ({ seasonNumber, monitored: true, statistics: { episodeFileCount, episodeCount: 9 } });
+      w.sonarr.state.series.push({ id: 1, tvdbId: 371980, title: 'Severance', seasons: [season(1, 9), season(2, 3)] });
+      const show = (await library.get('series', 371981, 'en'))!;
+      assert.deepEqual([show.available, ...show.seasons.map((s) => s.available)], [false, true, false]);
+      w.radarr.state.down = true;
+      assert.equal((await library.get('movie', 438631, 'en'))!.available, false);
+      w.radarr.state.down = false;
+
+      // The whole way, for a request made through Seerr.
+      const own = await world({ library });
+      try {
+        const got: string[] = [];
+        own.engine.outbox.apps.set('telegram', async (_to, view) => { got.push(view.text); });
+        const admin = own.store.users()[0]!;
+        own.store.run(`INSERT INTO requests (user_id, kind, key, title, status, origin, created, decided) VALUES (?, 'movie', 438631, 'Dune (2021)', 'approved', '{"platform":"telegram","chatId":null}', ?, ?)`, admin.id, Date.now(), Date.now());
+        await own.engine.requests.check();
+        await own.engine.outbox.flush();
+        assert.deepEqual(got, ['🍿 Dune (2021) is ready to watch!']);
+      } finally { await own.close(); }
+    } finally { await seerr.close(); }
   });
 
   it('tells about a title that was already on its way', async () => {

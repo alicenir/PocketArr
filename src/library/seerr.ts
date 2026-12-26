@@ -1,3 +1,4 @@
+import type { ArrLibrary } from './arr.ts';
 import { Api } from './http.ts';
 import { LibraryError, type AddOptions, type Kind, type Library, type MediaItem, type Quality, type QueueItem } from './types.ts';
 
@@ -8,6 +9,7 @@ const isWanted = (status = 0) => status >= PENDING && status <= AVAILABLE;
 
 interface SeerrMediaInfo {
   id: number;
+  tvdbId?: number | null;
   status: number;
   seasons?: { seasonNumber: number; status: number }[];
 }
@@ -25,7 +27,7 @@ interface SeerrTitle {
   imdbId?: string;
   voteAverage?: number;
   genres?: { name: string }[];
-  externalIds?: { imdbId?: string };
+  externalIds?: { imdbId?: string; tvdbId?: number };
   seasons?: { seasonNumber: number }[];
   mediaInfo?: SeerrMediaInfo;
 }
@@ -58,9 +60,9 @@ function toItem(kind: Kind, raw: SeerrTitle, complete: boolean): MediaItem {
 /** Sends requests through Seerr. Its queue has no detail, so that comes from Radarr and Sonarr when they are set up too. */
 export class SeerrLibrary implements Library {
   readonly #api: Api;
-  readonly #downloads: Library | undefined;
+  readonly #downloads: ArrLibrary | undefined;
 
-  constructor(config: { url: string; apiKey: string }, downloads?: Library) {
+  constructor(config: { url: string; apiKey: string }, downloads?: ArrLibrary) {
     this.#api = new Api('Seerr', config.url, '/api/v1', config.apiKey);
     this.#downloads = downloads;
   }
@@ -79,11 +81,29 @@ export class SeerrLibrary implements Library {
 
   async get(kind: Kind, key: number, lang: string): Promise<MediaItem | null> {
     try {
-      return toItem(kind, await this.#title(kind, key, lang), true);
+      const raw = await this.#title(kind, key, lang);
+      const item = toItem(kind, raw, true);
+      return item.inLibrary && !item.available ? await this.#arrived(item, raw) : item;
     } catch (error) {
       if (error instanceof LibraryError && error.message.includes('answered 404')) return null;
       throw error;
     }
+  }
+
+  /** Seerr looks at the media server every 5 minutes and at Radarr and Sonarr once a day, so ask those two directly. */
+  async #arrived(item: MediaItem, raw: SeerrTitle): Promise<MediaItem> {
+    const key = item.kind === 'movie' ? item.key : raw.externalIds?.tvdbId ?? raw.mediaInfo?.tvdbId;
+    // When they don't answer, Seerr's word has to do.
+    const owned = key ? await this.#downloads?.owned(item.kind, key).catch(() => null) : null;
+    if (!owned) return item;
+    return {
+      ...item,
+      available: owned.available,
+      seasons: item.seasons.map((s) => {
+        const real = owned.seasons.find((o) => o.number === s.number);
+        return real ? { ...s, aired: real.aired, available: s.available || real.available } : s;
+      }),
+    };
   }
 
   async #server(kind: Kind): Promise<{ server: SeerrServer; profiles: Quality[] }> {

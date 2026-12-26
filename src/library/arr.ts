@@ -113,6 +113,12 @@ export class Arr {
     return found.find((raw) => raw[this.#idName] === key);
   }
 
+  /** Only when it is in the library already. */
+  async owned(key: number): Promise<MediaItem | null> {
+    const raw = await this.#owned(key);
+    return raw ? toItem(this.kind, raw, true) : null;
+  }
+
   async get(key: number): Promise<MediaItem | null> {
     const raw = (await this.#owned(key)) ?? (await this.#lookup(key));
     return raw ? toItem(this.kind, raw, true) : null;
@@ -247,6 +253,8 @@ export class ArrLibrary implements Library {
   }
   search(kind: Kind, term: string): Promise<MediaItem[]> { return this.#for(kind).search(term); }
   get(kind: Kind, key: number): Promise<MediaItem | null> { return this.#for(kind).get(key); }
+  /** null when it isn't in the library, or nothing is set up for this kind. */
+  async owned(kind: Kind, key: number): Promise<MediaItem | null> { return (await (kind === 'movie' ? this.#movie : this.#series)?.owned(key)) ?? null; }
   qualities(kind: Kind): Promise<Quality[]> { return this.#for(kind).qualities(); }
   add(options: AddOptions): Promise<void> { return this.#for(options.kind).add(options); }
   remove(kind: Kind, key: number): Promise<void> { return this.#for(kind).remove(key); }
