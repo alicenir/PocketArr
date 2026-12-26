@@ -1,0 +1,26 @@
+{
+  "name": "pocketarr",
+  "version": "0.1.0",
+  "description": "Ask for movies and shows from Radarr and Sonarr in Telegram, Discord or WhatsApp",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/main.ts",
+    "test": "node --test \"test/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "discord.js": "^14.29.0",
+    "grammy": "^1.48.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
+    "typescript": "^7.1.2",
+    "ws": "^8.23.4"
+  }
+}

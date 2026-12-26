@@ -1,0 +1,198 @@
+import { Api } from './http.ts';
+import { LibraryError, type AddOptions, type Kind, type Library, type MediaItem, type Quality, type QueueItem } from './types.ts';
+
+export interface ArrConfig {
+  url: string;
+  apiKey: string;
+  rootFolder?: string | undefined;
+}
+
+interface ArrImage { coverType: string; remoteUrl?: string }
+interface ArrSeason {
+  seasonNumber: number;
+  monitored: boolean;
+  statistics?: { episodeFileCount: number; episodeCount: number };
+}
+interface ArrItem {
+  id?: number;
+  title: string;
+  year?: number;
+  runtime?: number;
+  overview?: string;
+  remotePoster?: string;
+  images?: ArrImage[];
+  tmdbId?: number;
+  tvdbId?: number;
+  imdbId?: string;
+  hasFile?: boolean;
+  monitored?: boolean;
+  seasons?: ArrSeason[];
+  [key: string]: unknown;
+}
+interface ArrQueue {
+  records: { title?: string; size?: number; sizeleft?: number; timeleft?: string; status?: string; movie?: { title: string }; series?: { title: string }; seasonNumber?: number }[];
+}
+
+function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
+  const seasons = (raw.seasons ?? []).map((s) => {
+    const files = s.statistics?.episodeFileCount ?? 0;
+    return { number: s.seasonNumber, wanted: !!raw.id && s.monitored, aired: (s.statistics?.episodeCount ?? 0) > 0, available: files > 0 && files >= (s.statistics?.episodeCount ?? 0) };
+  });
+  const wanted = seasons.filter((s) => s.wanted && s.aired);
+  return {
+    kind,
+    key: (kind === 'movie' ? raw.tmdbId : raw.tvdbId) ?? 0,
+    title: raw.title,
+    year: raw.year || undefined,
+    runtime: raw.runtime || undefined,
+    overview: raw.overview ?? '',
+    poster: raw.remotePoster || raw.images?.find((i) => i.coverType === 'poster')?.remoteUrl,
+    tmdbId: raw.tmdbId || undefined,
+    imdbId: raw.imdbId || undefined,
+    inLibrary: !!raw.id,
+    available: kind === 'movie' ? !!raw.hasFile : wanted.length > 0 && wanted.every((s) => s.available),
+    seasons,
+    complete,
+  };
+}
+
+/** Talks to Radarr (movies) or Sonarr (series). Their APIs are the same apart from a few names. */
+export class Arr {
+  readonly kind: Kind;
+  readonly #api: Api;
+  readonly #path: string;
+  readonly #idName: 'tmdbId' | 'tvdbId';
+  readonly #rootFolder: string | undefined;
+
+  constructor(kind: Kind, config: ArrConfig) {
+    this.kind = kind;
+    this.#api = new Api(kind === 'movie' ? 'Radarr' : 'Sonarr', config.url, '/api/v3', config.apiKey);
+    this.#path = kind === 'movie' ? '/movie' : '/series';
+    this.#idName = kind === 'movie' ? 'tmdbId' : 'tvdbId';
+    this.#rootFolder = config.rootFolder;
+  }
+
+  async search(term: string): Promise<MediaItem[]> {
+    const found = await this.#api.get<ArrItem[]>(`${this.#path}/lookup`, { term });
+    return found.map((raw) => toItem(this.kind, raw, !raw.id)).filter((item) => item.key > 0);
+  }
+
+  async #owned(key: number): Promise<ArrItem | undefined> {
+    const found = await this.#api.get<ArrItem[]>(this.#path, { [this.#idName]: key });
+    return found.find((raw) => raw[this.#idName] === key);
+  }
+
+  async #lookup(key: number): Promise<ArrItem | undefined> {
+    const found = await this.#api.get<ArrItem[]>(`${this.#path}/lookup`, { term: `${this.kind === 'movie' ? 'tmdb' : 'tvdb'}:${key}` });
+    return found.find((raw) => raw[this.#idName] === key);
+  }
+
+  async get(key: number): Promise<MediaItem | null> {
+    const raw = (await this.#owned(key)) ?? (await this.#lookup(key));
+    return raw ? toItem(this.kind, raw, true) : null;
+  }
+
+  async qualities(): Promise<Quality[]> {
+    const profiles = await this.#api.get<Quality[]>('/qualityprofile');
+    return profiles.map(({ id, name }) => ({ id, name }));
+  }
+
+  async #root(): Promise<string> {
+    if (this.#rootFolder) return this.#rootFolder;
+    const [first] = await this.#api.get<{ path: string }[]>('/rootfolder');
+    if (!first) throw new LibraryError('refused', `No root folder is set in ${this.kind === 'movie' ? 'Radarr' : 'Sonarr'}`);
+    return first.path;
+  }
+
+  async #languageProfile(): Promise<number> {
+    // Only Sonarr 3 uses this. Newer versions ignore it.
+    try {
+      return (await this.#api.get<{ id: number }[]>('/languageprofile'))[0]?.id ?? 1;
+    } catch {
+      return 1;
+    }
+  }
+
+  async add({ key, qualityId, seasons }: AddOptions): Promise<void> {
+    const owned = await this.#owned(key);
+    if (owned) return this.#extend(owned, seasons);
+
+    const raw = await this.#lookup(key);
+    if (!raw) throw new LibraryError('refused', `Title ${key} was not found`);
+    const common = { ...raw, id: 0, qualityProfileId: qualityId, rootFolderPath: await this.#root(), monitored: true };
+    if (this.kind === 'movie') {
+      await this.#api.call('POST', '/movie', { body: { ...common, minimumAvailability: 'released', addOptions: { searchForMovie: true } } });
+      return;
+    }
+    await this.#api.call('POST', '/series', {
+      body: {
+        ...common,
+        languageProfileId: await this.#languageProfile(),
+        seasonFolder: true,
+        seasons: (raw.seasons ?? []).map((s) => ({ ...s, monitored: seasons ? seasons.includes(s.seasonNumber) : s.seasonNumber > 0 })),
+        // "skip" tells Sonarr to follow the season choices above.
+        addOptions: { monitor: seasons ? 'skip' : 'all', searchForMissingEpisodes: true },
+      },
+    });
+  }
+
+  /** The title is already there: turn on and look for the seasons that were asked for. */
+  async #extend(owned: ArrItem, seasons: number[] | null): Promise<void> {
+    if (this.kind === 'movie') {
+      if (!owned.monitored) await this.#api.call('PUT', `/movie/${owned.id}`, { body: { ...owned, monitored: true } });
+      if (!owned.hasFile) await this.#api.call('POST', '/command', { body: { name: 'MoviesSearch', movieIds: [owned.id] } });
+      return;
+    }
+    const wanted = (owned.seasons ?? []).filter((s) => (seasons ? seasons.includes(s.seasonNumber) : s.seasonNumber > 0)).map((s) => s.seasonNumber);
+    await this.#api.call('PUT', `/series/${owned.id}`, {
+      body: { ...owned, monitored: true, seasons: (owned.seasons ?? []).map((s) => ({ ...s, monitored: s.monitored || wanted.includes(s.seasonNumber) })) },
+    });
+    for (const seasonNumber of wanted) {
+      await this.#api.call('POST', '/command', { body: { name: 'SeasonSearch', seriesId: owned.id, seasonNumber } });
+    }
+  }
+
+  async remove(key: number): Promise<void> {
+    const owned = await this.#owned(key);
+    if (owned) await this.#api.call('DELETE', `${this.#path}/${owned.id}`, { query: { deleteFiles: true } });
+  }
+
+  async queue(): Promise<QueueItem[]> {
+    const include = this.kind === 'movie' ? 'includeMovie' : 'includeSeries';
+    const { records } = await this.#api.get<ArrQueue>('/queue', { page: 1, pageSize: 50, [include]: true });
+    return records.map((r) => {
+      const name = r.movie?.title ?? (r.series ? `${r.series.title}${r.seasonNumber === undefined ? '' : ` S${r.seasonNumber}`}` : r.title);
+      return { title: name ?? '?', percent: r.size ? Math.round((1 - (r.sizeleft ?? 0) / r.size) * 100) : 0, timeLeft: r.timeleft, status: r.status ?? '' };
+    });
+  }
+}
+
+/** Radarr and Sonarr side by side. Either one may be missing. */
+export class ArrLibrary implements Library {
+  readonly #movie: Arr | undefined;
+  readonly #series: Arr | undefined;
+
+  constructor(radarr?: ArrConfig, sonarr?: ArrConfig) {
+    this.#movie = radarr && new Arr('movie', radarr);
+    this.#series = sonarr && new Arr('series', sonarr);
+  }
+
+  #for(kind: Kind): Arr {
+    const arr = kind === 'movie' ? this.#movie : this.#series;
+    if (!arr) throw new LibraryError('refused', `Nothing is set up for ${kind}`);
+    return arr;
+  }
+
+  kinds(): Kind[] {
+    return [...(this.#movie ? ['movie' as const] : []), ...(this.#series ? ['series' as const] : [])];
+  }
+  search(kind: Kind, term: string): Promise<MediaItem[]> { return this.#for(kind).search(term); }
+  get(kind: Kind, key: number): Promise<MediaItem | null> { return this.#for(kind).get(key); }
+  qualities(kind: Kind): Promise<Quality[]> { return this.#for(kind).qualities(); }
+  add(options: AddOptions): Promise<void> { return this.#for(options.kind).add(options); }
+  remove(kind: Kind, key: number): Promise<void> { return this.#for(kind).remove(key); }
+  async queue(): Promise<QueueItem[] | null> {
+    const lists = await Promise.all([this.#movie, this.#series].filter((a) => a !== undefined).map((a) => a.queue()));
+    return lists.length ? lists.flat() : null;
+  }
+}

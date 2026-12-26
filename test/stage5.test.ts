@@ -1,0 +1,169 @@
+import assert from 'node:assert/strict';
+import { afterEach, beforeEach, describe, it } from 'node:test';
+import { toMessage, slashCommands } from '../src/adapters/discord.ts';
+import { Ai } from '../src/core/ai.ts';
+import { smallTalk, understand } from '../src/core/understand.ts';
+import { languages, pickLanguage } from '../src/lang/index.ts';
+import { Person, serve, world } from './fakes.ts';
+
+type World = Awaited<ReturnType<typeof world>>;
+
+describe('languages', () => {
+  const flat = (o: object, at = ''): [string, string][] => Object.entries(o).flatMap(([k, v]) => (typeof v === 'string' ? [[at + k, v] as [string, string]] : flat(v, `${at}${k}.`)));
+  const holes = (s: string) => (s.match(/\{\w+\}/g) ?? []).sort();
+  const english = new Map(flat(languages.en!));
+
+  for (const [code, strings] of Object.entries(languages)) {
+    it(`${code} is complete and fits the apps`, () => {
+      const all = flat(strings);
+      assert.equal(all.length, english.size);
+      for (const [key, value] of all) {
+        assert.ok(value.trim(), `${code}.${key} is empty`);
+        assert.deepEqual(holes(value), holes(english.get(key)!), `${code}.${key}`);
+        if (code !== 'en' && !['minutes', 'languageName'].includes(key)) assert.notEqual(value, english.get(key), `${code}.${key} is not translated`);
+        if (key.startsWith('commands.') || key.startsWith('moreCommands.')) assert.ok(value.length <= 100, `${code}.${key} is too long`);
+      }
+    });
+  }
+
+  it('finds the closest language', () => {
+    assert.deepEqual([pickLanguage(null, 'es-ES'), pickLanguage('he', 'ru'), pickLanguage('pt-BR'), pickLanguage(undefined, 'pt', 'ar')], ['es', 'he', 'en', 'ar']);
+    assert.ok(slashCommands().length > 10);
+  });
+
+  it('speaks the language of the app, and changes it on request', async () => {
+    const w = await world();
+    const code = /Code: (\w+)/.exec(await w.admin.send('/invite Dana'))![1]!;
+    const dana = new Person(w.engine, 'd', 'telegram', { lang: 'he' });
+    assert.match(await dana.send(code), /היי Dana/);
+    await dana.send('/language');
+    assert.match(await dana.press('Русский'), /по-русски/);
+    assert.match(await dana.send('/help'), /Найти|найти/);
+    // Alerts use the person's own language too.
+    await w.admin.act('cfg:approval');
+    w.store.setQuality(2, 'movie', { id: 1, name: 'HD-1080p' });
+    await dana.send('/movie Dune');
+    await dana.press('Добавить');
+    const sent: string[] = [];
+    w.engine.outbox.apps.set('telegram', async (_to, view) => { sent.push(view.text); });
+    w.radarr.state.movies[0].hasFile = true;
+    await w.engine.requests.check();
+    await w.engine.outbox.flush();
+    assert.deepEqual(sent, ['🍿 Dune (2021): можно смотреть!']);
+    toMessage(dana.view!);
+    await w.close();
+  });
+});
+
+describe('plain words', () => {
+  const cases: [string, Partial<ReturnType<typeof understand>>][] = [
+    ['can you get me season 2 of Severance in 4K please?', { title: 'Severance', kind: 'series', seasons: [2], quality: '4K' }],
+    ['I want to watch the movie Dune', { title: 'Dune', kind: 'movie' }],
+    ['please get me Get Out', { title: 'Get Out', kind: null }],
+    ['Severance seasons 1-3', { title: 'Severance', seasons: [1, 2, 3] }],
+    ['Severance s02', { title: 'Severance', seasons: [2] }],
+    ['the second season of Severance', { title: 'Severance', seasons: [2] }],
+    ['all seasons of Severance', { title: 'Severance', kind: 'series', seasons: [] }],
+    ['Dune movie 1080p', { title: 'Dune', kind: 'movie', quality: '1080p' }],
+    ['add seasons 1, 2 and 4 of The Wire', { title: 'The Wire', seasons: [1, 2, 4] }],
+    ["Ocean's Eleven", { title: "Ocean's Eleven", kind: null, seasons: [], quality: null }],
+    ['Season of the Witch', { title: 'Season of the Witch', seasons: [] }],
+    ['1917', { title: '1917' }],
+    ['4K', { title: '4K' }],
+    ['אני רוצה לראות את הסרט חולית', { title: 'חולית', kind: 'movie' }],
+    ['תוריד לי עונה 2 של Severance ב-4K בבקשה', { title: 'Severance', kind: 'series', seasons: [2], quality: '4K' }],
+    ['תביא את העונה השנייה של Severance', { title: 'Severance', seasons: [2] }],
+    ['סדרה פאודה', { title: 'פאודה', kind: 'series' }],
+    ['עונות 1 עד 3 של פאודה באיכות 1080p', { title: 'פאודה', seasons: [1, 2, 3], quality: '1080p' }],
+    ['أريد مشاهدة فيلم Dune بجودة 4K', { title: 'Dune', kind: 'movie', quality: '4K' }],
+    ['الموسم 2 من Severance', { title: 'Severance', seasons: [2] }],
+    ['хочу посмотреть 2 сезон Severance в 4K', { title: 'Severance', seasons: [2], quality: '4K' }],
+    ['найди фильм Дюна, пожалуйста', { title: 'Дюна', kind: 'movie' }],
+    ['quiero ver la película Dune en 1080p por favor', { title: 'Dune', kind: 'movie', quality: '1080p' }],
+    ['temporada 2 de Severance', { title: 'Severance', seasons: [2] }],
+  ];
+  for (const [text, expected] of cases) {
+    it(text, () => {
+      const got = understand(text);
+      assert.deepEqual(Object.fromEntries(Object.keys(expected).map((k) => [k, got[k as keyof typeof got]])), expected);
+    });
+  }
+  it('knows greetings and questions', () => {
+    assert.deepEqual([smallTalk('Thanks!'), smallTalk("what's downloading?"), smallTalk('הבקשות שלי'), smallTalk('Dune')], ['help', 'queue', 'requests', null]);
+  });
+});
+
+describe('plain words in a conversation', () => {
+  let w: World;
+  beforeEach(async () => { w = await world(); });
+  afterEach(() => w.close());
+
+  it('fills in season and quality', async () => {
+    await w.admin.send('get me season 2 of Severance in 2160p please');
+    assert.equal(w.admin.view!.title, 'Severance (2022)');
+    assert.ok(w.admin.labels().includes('📋 Seasons: 2'));
+    await w.admin.press('Add in WEB-2160p');
+    assert.deepEqual(w.sonarr.state.series[0].seasons.map((s: any) => s.monitored), [false, false, true]);
+    assert.equal(w.sonarr.state.series[0].qualityProfileId, 6);
+  });
+
+  it('prefers a title written exactly', async () => {
+    await w.admin.send('dune 1984');
+    assert.match(await w.admin.send('Long Show'), /Long Show overview/);
+    assert.equal(w.admin.view!.title, 'Long Show (2022)');
+  });
+
+  it('works in a group with /ask only', async () => {
+    const group = { isPrivate: false, chatId: 'g' };
+    await w.admin.send('get me Dune', group);
+    assert.equal(w.admin.reply, null);
+    await w.admin.send('/ask get me Dune', group);
+    assert.equal(w.admin.view!.title, 'Dune (2021)');
+  });
+
+  it('answers questions and unknown sentences', async () => {
+    assert.match(await w.admin.send('מה יורד?'), /75%/);
+    assert.match(await w.admin.send('blah blah nothing here'), /found nothing/);
+  });
+});
+
+describe('the optional AI', () => {
+  let api: Awaited<ReturnType<typeof serve>>;
+  let w: World;
+  let answer: () => unknown;
+  const said = (value: object, stop_reason = 'end_turn') => ({ id: 'm', type: 'message', role: 'assistant', model: 'claude-opus-5-6', stop_reason, content: [{ type: 'text', text: JSON.stringify(value) }], usage: { input_tokens: 1, output_tokens: 1 } });
+  const nothing = { intent: 'find', title: '', kind: 'unknown', seasons: [], quality: '' };
+
+  beforeEach(async () => {
+    api = await serve(() => answer());
+    const logs: string[] = [];
+    w = await world({ engine: { ai: new Ai({ apiKey: 'ai-key', model: 'claude-opus-5-6', baseURL: api.url }, (m) => logs.push(m)) } });
+  });
+  afterEach(async () => { await w.close(); await api.close(); });
+
+  it('is asked only when the words are not a title, and gets only the words', async () => {
+    answer = () => said({ ...nothing, title: 'Dune', kind: 'movie', quality: '4K' });
+    await w.admin.send("Ocean's Eleven");
+    assert.equal(api.calls.length, 0);
+    await w.admin.send('that desert one with the big worms');
+    assert.equal(w.admin.view!.title, 'Dune (2021)');
+    assert.ok(w.admin.labels().includes('➕ Add in Ultra-HD 2160p'));
+    const { body } = api.calls[0]!;
+    assert.deepEqual(body.messages, [{ role: 'user', content: 'that desert one with the big worms' }]);
+    assert.ok(!JSON.stringify(body).includes('App name'));
+    assert.deepEqual([body.model, body.output_config.effort, body.fallbacks], ['claude-opus-5-6', 'low', 'default']);
+  });
+
+  it('falls back to the fixed rules when it fails, refuses or talks nonsense', async () => {
+    for (const bad of [() => { throw new Error('400'); }, () => said(nothing, 'refusal'), () => said({ x: 1 }), () => said({ ...nothing, title: 'Zzzz' })]) {
+      answer = bad;
+      await w.admin.send('get me the movie Dune');
+      assert.equal(w.admin.view!.title, 'Dune (2021)');
+    }
+  });
+
+  it('can never do more than search', async () => {
+    answer = () => said({ ...nothing, intent: 'people' });
+    assert.match(await w.admin.send('get me the movie Dune'), /Spice/);
+  });
+});

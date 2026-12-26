@@ -1,0 +1,32 @@
+import type { Say } from '../lang/index.ts';
+import { LibraryError } from '../library/types.ts';
+import type { Key } from '../lang/index.ts';
+import type { Incoming, Reply, Role, User } from './types.ts';
+
+/** Everything a handler needs to know about the message it answers. */
+export interface Context {
+  from: Incoming;
+  user: User;
+  lang: string;
+  say: Say;
+}
+
+const RANK: Record<Role, number> = { user: 0, mod: 1, admin: 2 };
+export const atLeast = (user: User, role: Role): boolean => RANK[user.role] >= RANK[role];
+
+export const roleKey = { admin: 'roleAdmin', mod: 'roleMod', user: 'roleUser' } as const satisfies Record<Role, Key>;
+
+/** How a command is typed: with a slash, except on WhatsApp. */
+export const typed = (from: Pick<Incoming, 'platform'>, command: string): string => (from.platform === 'whatsapp' ? command : `/${command}`);
+
+export const errorKey = (error: unknown): Key => (error instanceof LibraryError ? error.reason : 'oops');
+
+/** For words that stand alone on a button. */
+export const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+export const text = (value: string): Reply => ({ view: { text: value } });
+
+/** Buttons in rows of `size`. */
+export function rows<T>(items: T[], size: number): T[][] {
+  return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+}

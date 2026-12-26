@@ -1,0 +1,16 @@
+services:
+  pocketarr:
+    build: .
+    container_name: pocketarr
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - pocketarr:/data
+    ports:
+      # Only this computer can reach it. Meta's WhatsApp service needs a reverse proxy with HTTPS in front.
+      - "127.0.0.1:8484:8484"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  pocketarr:
