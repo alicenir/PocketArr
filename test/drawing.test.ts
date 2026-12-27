@@ -16,7 +16,7 @@ describe('the drawings', () => {
     for (const [lang, strings] of Object.entries(languages)) {
       const rtl = lang === 'he' || lang === 'ar';
       const queue: Art = { kind: 'queue', rtl, instead, heading: strings.queueTitle, items: [{ title: strings.downloadStarted, notes: [strings.paused], percent: 100, paused: true }] };
-      assert.deepEqual(await size(await draw(queue, poster)), [1000, 437], lang);
+      assert.deepEqual(await size(await draw(queue, poster)), [1000, 457], lang);
       assert.ok(await draw(title(strings.changeDownload, { rtl, facts: strings.series }), poster), lang);
     }
   });
@@ -39,6 +39,18 @@ describe('the drawings', () => {
     const nothing = async () => { throw new Error('404'); };
     assert.equal(await draw(title('X'), nothing), null);
     assert.equal(await draw({ kind: 'ideas', rtl: false, instead, heading: '', items }, nothing), null);
+  });
+
+  it('show the banner of each idea, and the poster when there is none', async () => {
+    const asked: string[] = [];
+    const load = async (url: string) => { asked.push(url); if (url === 'broken') throw new Error('404'); return poster(); };
+    const items = [{ title: 'A', note: '1999', poster: 'a', banner: 'wide' }, { title: 'B', note: '', poster: 'b', banner: 'broken' }, { title: 'C', note: '', poster: 'c' }];
+    assert.ok(await draw({ kind: 'ideas', rtl: true, instead, heading: 'X', items }, load));
+    assert.deepEqual(asked.sort(), ['b', 'broken', 'c', 'wide']);
+    // Close to square, because Telegram shrinks tall pictures.
+    const five = Array.from({ length: 5 }, () => items[0]!);
+    const [width, height] = await size(await draw({ kind: 'ideas', rtl: false, instead, heading: 'X', items: five }, load));
+    assert.ok(height! / width! < 1.15, `${height}`);
   });
 
   it('are left out when the font lacks the letters', async () => {

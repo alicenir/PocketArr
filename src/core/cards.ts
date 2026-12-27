@@ -115,7 +115,7 @@ export class Cards {
           kind: 'ideas' as const,
           rtl: isRtl(lang),
           heading: session.wish?.heading ?? '',
-          items: shown.map((item) => ({ title: item.title, note: note(item), poster: item.poster })),
+          items: shown.map((item) => ({ title: item.title, note: note(item), poster: item.poster, banner: item.banner })),
           instead: { text: '', buttons: [...rows(shown.map((_, i) => ({ label: String(i + 1), action: go(i) })), 5), ...(turn.length ? [turn] : []), leave.map((b) => ({ ...b, label: plain(b.label) }))] },
         },
       } : {}),

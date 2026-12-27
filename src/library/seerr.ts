@@ -22,6 +22,7 @@ interface SeerrTitle {
   firstAirDate?: string;
   overview?: string;
   posterPath?: string | null;
+  backdropPath?: string | null;
   runtime?: number;
   episodeRunTime?: number[];
   imdbId?: string;
@@ -43,6 +44,7 @@ function toItem(kind: Kind, raw: SeerrTitle, complete: boolean): MediaItem {
     runtime: raw.runtime || raw.episodeRunTime?.[0] || undefined,
     overview: raw.overview ?? '',
     poster: raw.posterPath ? `https://image.tmdb.org/t/p/w500${raw.posterPath}` : undefined,
+    banner: raw.backdropPath ? `https://image.tmdb.org/t/p/w780${raw.backdropPath}` : undefined,
     tmdbId: raw.id,
     imdbId: raw.imdbId || raw.externalIds?.imdbId || undefined,
     rating: raw.voteAverage || undefined,

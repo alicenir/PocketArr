@@ -5,6 +5,8 @@ import { download, type Load } from './collage.ts';
 
 const WIDTH = 1000;
 const EDGE = 40;
+/** Telegram writes the time over the lowest part of a picture. */
+const CLOCK = 60;
 const BACK = '#0c1722';
 const ACCENT = '#1fa9ef';
 const KEEP = 20;
@@ -164,34 +166,60 @@ export async function draw(art: Art, load: Load = download): Promise<Buffer | nu
     return d.finish(height, base);
   }
 
+  if (art.kind === 'ideas') {
+    // Telegram shows a square picture larger than a tall one, so the banners go two by two.
+    const gap = 16;
+    const half = (WIDTH - 3 * gap) / 2;
+    const banner = async (item: (typeof art.items)[number], width: number, height: number): Promise<Buffer | null> => {
+      try {
+        if (item.banner) return await sharp(await load(item.banner), { limitInputPixels: 40_000_000 }).resize(width, height, { fit: 'cover', position: 'attention' }).removeAlpha().toColourspace('srgb').png().toBuffer();
+      } catch { /* The poster will do. */ }
+      const poster = await open(item.poster);
+      if (!poster) return null;
+      const high = height - 40;
+      const wide = Math.round((high * 2) / 3);
+      return sharp(await sharp(poster.image).resize(width, height, { fit: 'cover' }).blur(20).modulate({ brightness: 0.6 }).toBuffer())
+        .composite([{ input: await small(poster, wide, high), left: art.rtl ? 20 : width - wide - 20, top: 20 }]).png().toBuffer();
+    };
+    // With an odd number, the best one gets a whole row.
+    const odd = art.items.length % 2;
+    const places = art.items.map((item, i) => {
+      const whole = i === 0 && odd === 1;
+      return { item, width: whole ? WIDTH - 2 * gap : half, height: whole ? 340 : 268, x: whole || (i + odd) % 2 === 0 ? gap : 2 * gap + half };
+    });
+    const banners = await Promise.all(places.map((p) => banner(p.item, p.width, p.height)));
+    if (!banners.some(Boolean)) return null;
+    let y = gap;
+    if (art.heading) {
+      const { lines, step } = await d.fit(art.heading, WIDTH - 4 * gap, 1, { size: 60, bold: true });
+      for (const line of lines) { d.putLine(line, 2 * gap, y + 4); y += step; }
+      y += 24;
+    }
+    for (const [i, { item, width, height, x }] of places.entries()) {
+      const shade = svg(width, height, '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0.2" stop-color="#05090d" stop-opacity="0"/><stop offset="0.62" stop-color="#05090d" stop-opacity="0.72"/><stop offset="1" stop-color="#05090d" stop-opacity="0.92"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>');
+      const tile = await (banners[i] ? sharp(banners[i]) : sharp({ create: { width, height, channels: 3, background: '#2a384a' } })).ensureAlpha()
+        .composite([{ input: shade }, { input: box(width, height, 20, '#fff'), blend: 'dest-in' }]).png().toBuffer();
+      d.put(tile, x, y, width);
+      d.put(svg(68, 68, `<circle cx="34" cy="34" r="32" fill="${ACCENT}" stroke="${BACK}" stroke-width="4"/>`), x + 12, y + 12, 68);
+      const number = await d.line(String(i + 1), { size: 42, bold: true, color: BACK });
+      d.putLine(number, x + 46 - (number.width - number.pad) / 2, y + 46 - number.height / 2);
+      const { lines, step } = await d.fit(item.title, width - 40, 2, { size: width > half ? 60 : 46, bold: true });
+      const note = item.note ? await d.fit(item.note, width - 40, 1, { size: 34, color: '#e4ebf1' }) : null;
+      let at = y + height - 16 - lines.length * step - (note ? 44 : 0);
+      for (const line of lines) { d.putLine(line, x + 20, at); at += step; }
+      if (note) d.putLine(note.lines[0]!, x + 20, at);
+      // The next one starts a new row, unless it goes beside this one.
+      if (x > gap || width > half) y += height + gap;
+    }
+    return d.finish(y - gap + CLOCK);
+  }
+
   const posters = await Promise.all(art.items.map((item) => open(item.poster)));
-  if (art.kind === 'ideas' && !posters.some(Boolean)) return null;
   let y = EDGE;
   if (art.heading) {
     const { lines, step } = await d.fit(art.heading, WIDTH - 2 * EDGE, 2, { size: 64, bold: true });
     for (const line of lines) { d.putLine(line, EDGE, y); y += step; }
     y += 28;
-  }
-
-  if (art.kind === 'ideas') {
-    const high = art.items.length > 5 ? 180 : 228;
-    const wide = Math.round((high * 2) / 3);
-    const inner = WIDTH - 2 * EDGE;
-    for (const [i, item] of art.items.entries()) {
-      const poster = posters[i]!;
-      const row = await sharp({ create: { width: inner, height: high, channels: 4, background: css(poster?.color ?? [42, 56, 74]) } })
-        .composite([...(poster ? [{ input: await sharp(poster.image).resize(wide, high).toBuffer(), left: art.rtl ? 0 : inner - wide, top: 0 }] : []), { input: box(inner, high, 24, '#fff'), blend: 'dest-in' as const }]).png().toBuffer();
-      d.put(row, EDGE, y, inner);
-      const number = await d.line(String(i + 1), { size: 88, bold: true });
-      d.putLine(number, EDGE + 74 - (number.width - number.pad) / 2, y + (high - number.height) / 2);
-      const { lines, step } = await d.fit(item.title, inner - wide - 148 - 24, 2, { size: high < 200 ? 44 : 48, bold: true });
-      const note = item.note ? await d.fit(item.note, inner - wide - 148 - 24, 1, { size: 36, color: '#f0f4f7' }) : null;
-      let at = y + (high - lines.length * step - (note ? 48 : 0)) / 2;
-      for (const line of lines) { d.putLine(line, EDGE + 148, at); at += step; }
-      if (note) d.putLine(note.lines[0]!, EDGE + 148, at + 4);
-      y += high + 18;
-    }
-    return d.finish(y - 18 + EDGE);
   }
 
   for (const [i, item] of art.items.entries()) {
@@ -211,7 +239,7 @@ export async function draw(art: Art, load: Load = download): Promise<Buffer | nu
     notes.forEach((note, n) => d.putLine(note.lines[0]!, start, end + 50 + n * 48));
     y += 252 + 40;
   }
-  return d.finish(y - 40 + EDGE);
+  return d.finish(y - 40 + CLOCK);
 }
 
 const recent = new Map<string, Buffer>();

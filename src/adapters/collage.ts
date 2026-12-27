@@ -43,7 +43,7 @@ export function download(url: string): Promise<Buffer> {
 async function fetchPoster(url: string): Promise<Buffer> {
   if (!url.startsWith('https://')) throw new Error('not https');
   // TMDB has smaller copies.
-  const response = await fetch(url.replace(/(image\.tmdb\.org\/t\/p\/)(?:original|w\d+)\//, '$1w500/'), { signal: AbortSignal.timeout(6000) });
+  const response = await fetch(url.replace(/(image\.tmdb\.org\/t\/p\/)original\//, '$1w780/'), { signal: AbortSignal.timeout(6000) });
   if (!response.ok || Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) throw new Error('no poster');
   const parts: Uint8Array[] = [];
   let size = 0;

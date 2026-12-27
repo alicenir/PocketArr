@@ -19,6 +19,8 @@ export interface MediaItem {
   runtime?: number | undefined;
   overview: string;
   poster?: string | undefined;
+  /** A wide picture. */
+  banner?: string | undefined;
   tmdbId?: number | undefined;
   imdbId?: string | undefined;
   /** Out of 10. */
