@@ -105,6 +105,9 @@ describe('searching and adding', () => {
     await dana.send('/movie Dune');
     // They wrote this title, so it opens at once. The other one is a step away.
     assert.match(dana.view!.text, /^⭐ 8\.0\/10 \| ⏳ 2h 35m \| 🎭 Science Fiction, Adventure, Drama\n\nSpice & <sand>\.\n\n📅 Release Date: October 22, 2021$/);
+    const { art } = dana.view!;
+    assert.ok(art?.kind === 'title');
+    assert.deepEqual([art.about, art.instead.about], [['Release Date: October 22, 2021'], '']);
     assert.deepEqual(dana.view!.buttons!.map((row) => row.map((b) => b.label)), [['🎬 Watch Trailer'], ['＋ Request Movie', 'ℹ️ More Info'], ['📋 More results (1)', '✖ Cancel']]);
     assert.deepEqual(dana.view!.buttons!.flat().flatMap((b) => b.url ?? []), ['https://www.youtube.com/watch?v=abc', 'https://www.imdb.com/title/tt1160419/']);
     await dana.press('More results (1)');
@@ -372,7 +375,8 @@ describe('Telegram', () => {
       const card = String(sent('editMessageMedia').at(-1)!.body);
       assert.match(card, /pocketarr\.jpg/);
       assert.match(card, /"text":"＋ Request Movie"/);
-      assert.match(card, /<b>🎬 Two/);
+      // The title is in the picture, so it isn't written below it again.
+      assert.doesNotMatch(card, /<b>🎬 Two/);
       press('list', true);
       await until(() => sent('editMessageMedia').length > edits + 1);
       assert.match(String(sent('editMessageMedia').at(-1)!.body), /pocketarr\.jpg/);

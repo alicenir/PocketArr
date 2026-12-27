@@ -41,7 +41,7 @@ export interface View {
 
 /** `instead` is what changes about the message when the drawing is there, because the words are in it already. */
 export type Art = { rtl: boolean; instead: Partial<View> } & (
-  | { kind: 'title'; title: string; poster?: string | undefined; banner?: string | undefined; logo?: string | undefined }
+  | { kind: 'title'; title: string; poster?: string | undefined; banner?: string | undefined; logo?: string | undefined; facts: string; about: string[]; rating: string; length: string }
   | { kind: 'ideas'; heading: string; items: { title: string; note: string; poster?: string | undefined; banner?: string | undefined; logo?: string | undefined }[] }
   | { kind: 'queue'; heading: string; items: { title: string; notes: string[]; percent: number; paused: boolean; poster?: string | undefined }[] }
 );

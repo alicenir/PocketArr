@@ -343,7 +343,7 @@ export class Cards {
       released && `📅 ${say('releaseDate', { date: released })}`,
       item.makers?.length && `👥 ${say(item.kind === 'movie' ? 'director' : 'creator', { names: item.makers.join(', ') })}`,
       item.cast?.length && `🎭 ${say('cast', { names: item.cast.join(', ') })}`,
-    ].filter(Boolean).join('\n');
+    ].filter((line) => !!line) as string[];
     const act = (label: string, action: string): Button => ({ label, action: `s:${id}:${action}` });
 
     const page = item.imdbId ? `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/`
@@ -368,11 +368,23 @@ export class Cards {
     else if (others) leave.unshift(act(say('moreResults', { n: others }), 'list'));
 
     return {
-      art: { kind: 'title', rtl: isRtl(lang), title: item.title, poster: item.poster, banner: item.banner, logo: item.logo, instead: {} },
+      art: {
+        kind: 'title',
+        rtl: isRtl(lang),
+        title: item.title,
+        poster: item.poster,
+        banner: item.banner,
+        logo: item.logo,
+        facts: [item.year, item.kind === 'series' && say('series'), item.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · '),
+        rating: item.rating ? item.rating.toFixed(1) : '',
+        length: item.runtime ? duration(item.runtime, lang) : '',
+        about: about.map(plain),
+        instead: { title: '', text: state, about: '' },
+      },
       title: headingOf(item),
       text: [facts, state].filter(Boolean).join('\n'),
       details: item.overview,
-      about,
+      about: about.join('\n'),
       photo: item.poster,
       buttons: [item.trailer ? [{ label: say('trailer'), url: item.trailer }] : [], main, ...rows(choices, 2), leave].filter((row) => row.length),
     };
