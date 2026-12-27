@@ -11,7 +11,7 @@ const MAX_RESULTS = 20;
 const SEASONS_PER_PAGE = 12;
 const RESULTS_PER_PAGE = 8;
 /** Ideas fit on one page, together with the picture of their posters. */
-const pageSize = (session: Session) => (session.list ? 10 : RESULTS_PER_PAGE);
+const pageSize = (session: Session) => (session.list ? IDEAS_PER_PAGE : RESULTS_PER_PAGE);
 
 export interface Wish {
   item: MediaItem;
@@ -31,6 +31,10 @@ export const titleOf = (item: Pick<MediaItem, 'title' | 'year'>): string =>
 export const isExactly = (item: MediaItem, words: string): boolean => sameTitle(item.title, words) || sameTitle(`${item.title} ${item.year}`, words);
 
 /** A list to pick from, and a card with a poster to choose quality and seasons and add. */
+const LOGO_WAIT = 4000;
+/** More banners would make a picture that Telegram shows very small. */
+const IDEAS_PER_PAGE = 5;
+
 export class Cards {
   readonly #store: Store;
   readonly #library: Library;
@@ -86,8 +90,18 @@ export class Cards {
       if (failed) throw failed.reason;
       return null;
     }
+    await this.#addLogos([...found.values()]);
     const session: Session = { items: [...found.values()], index: 0, menu: 'list', quality: null, seasons: null, page: 0, adding: false, list: true, named, ...(wish ? { wish: { ...wish, seen: [...wish.seen, ...[...found.values()].map(titleOf)].slice(-50) } } : {}) };
     return { view: this.#listView(ctx, this.#store.addSession(ctx.from.platform, ctx.from.personId, session), session) };
+  }
+
+  /** Nice to have, so nobody waits long for them. */
+  async #addLogos(items: MediaItem[]): Promise<void> {
+    let timer: NodeJS.Timeout | undefined;
+    const late = new Promise<void>((done) => { timer = setTimeout(done, LOGO_WAIT); });
+    const all = Promise.allSettled(items.filter((item) => !item.logo).map(async (item) => { item.logo = await this.#library.logo?.(item); }));
+    await Promise.race([all, late]);
+    clearTimeout(timer);
   }
 
   /** Their own search, if it is still there. */
@@ -108,14 +122,14 @@ export class Cards {
     if (at < pages - 1) turn.push({ label: say('next'), action: `s:${id}:list:${at + 1}` });
     const leave: Button[] = [...(session.wish ? [{ label: say('moreIdeas'), action: `s:${id}:more` }] : []), { label: say('cancel'), action: `s:${id}:x` }];
     const go = (i: number) => `s:${id}:go:${first + i}`;
-    const note = (item: MediaItem) => [item.year, item.available ? plain(say('inLibraryReady')) : item.inLibrary ? plain(say('statusApproved')) : item.kind === 'series' ? say('series') : item.genres?.[0]].filter(Boolean).join(' · ');
+    const note = (item: MediaItem) => [item.year, item.available ? plain(say('inLibraryReady')) : item.inLibrary ? plain(say('statusApproved')) : item.kind === 'series' ? say('series') : ''].filter(Boolean).join(' · ');
     return {
       ...(session.list ? {
         art: {
           kind: 'ideas' as const,
           rtl: isRtl(lang),
           heading: session.wish?.heading ?? '',
-          items: shown.map((item) => ({ title: item.title, note: note(item), poster: item.poster, banner: item.banner })),
+          items: shown.map((item) => ({ title: item.title, note: note(item), poster: item.poster, banner: item.banner, logo: item.logo })),
           instead: { text: '', buttons: [...rows(shown.map((_, i) => ({ label: String(i + 1), action: go(i) })), 5), ...(turn.length ? [turn] : []), leave.map((b) => ({ ...b, label: plain(b.label) }))] },
         },
       } : {}),

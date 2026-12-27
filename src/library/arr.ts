@@ -37,7 +37,7 @@ interface ArrQueue {
   records: { downloadId?: string; title?: string; size?: number; sizeleft?: number; timeleft?: string; movie?: ArrItem; series?: ArrItem; seasonNumber?: number }[];
 }
 
-const imageOf = (images: ArrImage[] | undefined, type: 'poster' | 'fanart') => images?.find((i) => i.coverType === type)?.remoteUrl;
+const imageOf = (images: ArrImage[] | undefined, type: 'poster' | 'fanart' | 'clearlogo') => images?.find((i) => i.coverType.toLowerCase() === type)?.remoteUrl;
 
 function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
   const seasons = (raw.seasons ?? []).map((s) => {
@@ -54,6 +54,7 @@ function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
     overview: raw.overview ?? '',
     poster: raw.remotePoster || imageOf(raw.images, 'poster'),
     banner: imageOf(raw.images, 'fanart'),
+    logo: imageOf(raw.images, 'clearlogo'),
     tmdbId: raw.tmdbId || undefined,
     imdbId: raw.imdbId || undefined,
     rating: raw.ratings?.imdb?.value || raw.ratings?.tmdb?.value || raw.ratings?.value || undefined,

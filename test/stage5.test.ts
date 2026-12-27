@@ -215,7 +215,7 @@ describe('the optional AI', () => {
     await w.admin.send('something with sand');
     const art = w.admin.view!.art!;
     assert.ok(art.kind === 'ideas');
-    assert.deepEqual([art.heading, art.items.map((i) => [i.title, i.note])], ['Sand', [['Dune', '2021 · Science Fiction']]]);
+    assert.deepEqual([art.heading, art.items.map((i) => [i.title, i.note])], ['Sand', [['Dune', '2021']]]);
     assert.deepEqual(art.instead.buttons!.flat().map((b) => b.label), ['1', 'Other ideas', 'Cancel']);
     const more = w.admin.actionOf('Other ideas');
     // A model may repeat itself anyway.

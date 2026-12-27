@@ -21,6 +21,8 @@ export interface MediaItem {
   poster?: string | undefined;
   /** A wide picture. */
   banner?: string | undefined;
+  /** The title in its own letters, on a see-through background. */
+  logo?: string | undefined;
   tmdbId?: number | undefined;
   imdbId?: string | undefined;
   /** Out of 10. */
@@ -68,6 +70,8 @@ export interface AddOptions {
 }
 
 export interface Library {
+  /** Where the logo of a title is, when searching doesn't tell. */
+  logo?(item: MediaItem): Promise<string | undefined>;
   kinds(): Kind[];
   search(kind: Kind, term: string, lang: string): Promise<MediaItem[]>;
   /** null when the title no longer exists anywhere. Throws when the server can't be reached. */

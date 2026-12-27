@@ -116,6 +116,108 @@ class Drawing {
   }
 }
 
+/** From very light to very dark skin. Some wood and sand looks the same, which does no harm. */
+const isSkin = (r: number, g: number, b: number) => r > 48 && g >= b * 0.95 && r > g * 1.06 && r < g * 2.1 && r < b * 3.2 && r - b > 12 && r - b < 130;
+
+/** Where to cut a strip out of a picture so that the faces stay in it. */
+function bestStrip(pixels: Uint8Array, width: number, whole: number, high: number): number {
+  const rows = Array.from({ length: whole }, (_, y) => {
+    let much = 0;
+    for (let x = 0; x < width - 8; x += 4) {
+      const i = (y * width + x) * 3;
+      if (isSkin(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!)) much += 1;
+      much += Math.min(Math.abs(pixels[i + 1]! - pixels[i + 25]!) / 60, 1);
+    }
+    // Lower down it is more often a hand or a table.
+    return (much / (width / 4)) * Math.max(1 - (y / whole) * 1.5, 0);
+  });
+  let best = { top: 0, score: -1 };
+  for (let top = 0; top <= (whole - high) * 0.5; top += 4) {
+    // What is in the middle of the strip counts most.
+    const score = rows.slice(top, top + high).reduce((sum, v, y) => sum + v * (1 - Math.abs(y / high - 0.5) * 0.9), 0);
+    // Without people, a bit below the top is the safest.
+    const calm = 1 - Math.abs(top / whole - 0.12);
+    if (score + calm > best.score) best = { top, score: score + calm };
+  }
+  return best.top;
+}
+
+interface Place { width: number; height: number; free: number; badge: number; rtl: boolean }
+
+/** Puts a title where the picture is calm and has no faces, and makes sure it can be read there. */
+async function putTitle(sharp: typeof import('sharp').default, image: Buffer, title: Buffer, { width, height, free, badge, rtl }: Place): Promise<Buffer> {
+  const full = await sharp(title).metadata();
+  const { data: pixels } = await sharp(image).removeAlpha().raw().toBuffer({ resolveWithObject: true });
+  const light = (from: Uint8Array, i: number) => 0.299 * from[i]! + 0.587 * from[i + 1]! + 0.114 * from[i + 2]!;
+
+  const margin = 26;
+  const first = rtl ? width - free : 0;
+  // Looks at it piece by piece, so that a face under one end of the title counts too.
+  const dislike = (wide: number, high: number, left: number, top: number) => {
+    const pieces = Array.from({ length: 12 }, () => ({ sum: 0, squares: 0, skin: 0, count: 0 }));
+    for (let y = top; y < top + high; y += 4) {
+      for (let x = Math.max(left, 0); x < Math.min(left + wide, width); x += 4) {
+        const i = (y * width + x) * 3;
+        const here = light(pixels, i);
+        const one = pieces[Math.min(Math.floor(((x - left) / wide) * 6), 5) + (y - top < high / 2 ? 0 : 6)]!;
+        one.sum += here;
+        one.squares += here * here;
+        if (isSkin(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!)) one.skin++;
+        one.count++;
+      }
+    }
+    const used = pieces.filter((p) => p.count);
+    const costs = used.map((p) => Math.sqrt(Math.max(p.squares / p.count - (p.sum / p.count) ** 2, 0)) + (p.skin / p.count) * 25);
+    const mean = costs.reduce((a, b) => a + b, 0) / costs.length;
+    return { behind: used.reduce((a, p) => a + p.sum / p.count, 0) / used.length, cost: mean + Math.max(...costs) * 0.6 };
+  };
+  let spot = { left: 0, top: 0, scale: 1, behind: 0, cost: Infinity };
+  for (const scale of [1, 0.85, 0.7, 0.58]) {
+    const [wide, high] = [Math.round(full.width! * scale), Math.round(full.height! * scale)];
+    const room = free - 2 * margin - wide;
+    for (const top of [height - high - margin, Math.round((height - high) / 2), margin]) {
+      for (let step = 0; step <= 16; step++) {
+        const left = Math.round(first + margin + (room * step) / 16);
+        if (top < 78 && (rtl ? left + wide > width - badge - 14 : left < badge + 14)) continue;
+        const one = dislike(wide, high, left, top);
+        const cost = one.cost + (1 - scale) * 45 + (top === margin ? 1 : 0);
+        if (cost < spot.cost) spot = { left, top, scale, behind: one.behind, cost };
+      }
+    }
+  }
+  const { data: letters, info } = await sharp(title).resize(Math.round(full.width! * spot.scale), Math.round(full.height! * spot.scale)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+
+  let total = 0; let squares = 0; let solid = 0;
+  for (let i = 0; i < letters.length; i += 4) {
+    if (letters[i + 3]! < 128) continue;
+    const here = light(letters, i);
+    total += here;
+    squares += here * here;
+    solid++;
+  }
+  const own = total / Math.max(solid, 1);
+  const spread = Math.sqrt(Math.max(squares / Math.max(solid, 1) - own * own, 0));
+  let bright = own > 110;
+  // Letters of one colour that are hard to see become white. A logo of several colours stays as it is.
+  if (spot.behind < 170 && spread < 45 && Math.abs(own - spot.behind) < (own < 150 ? 90 : 40)) {
+    for (let i = 0; i < letters.length; i += 4) letters[i] = letters[i + 1] = letters[i + 2] = 255;
+    bright = true;
+  }
+  const raw = { width: info.width, height: info.height, channels: 4 as const };
+  // A soft shadow behind bright letters, a soft glow behind dark ones.
+  const reach = 30;
+  const glow = Buffer.from(letters);
+  for (let i = 0; i < glow.length; i += 4) glow[i] = glow[i + 1] = glow[i + 2] = bright ? 0 : 255;
+  const soft = await sharp(glow, { raw }).extend({ top: reach, bottom: reach, left: reach, right: reach, background: bright ? '#0000' : '#fff0' }).blur(9).png().toBuffer();
+  const { data: haze, info: size } = await sharp(soft).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  for (let i = 3; i < haze.length; i += 4) haze[i] = Math.min(haze[i]! * 2, 225);
+  const area = { left: Math.max(reach - spot.left, 0), top: Math.max(reach - spot.top, 0) };
+  const at = { left: Math.max(spot.left - reach, 0), top: Math.max(spot.top - reach, 0) };
+  const shade = await sharp(haze, { raw: { width: size.width, height: size.height, channels: 4 } })
+    .extract({ ...area, width: Math.min(size.width - area.left, width - at.left), height: Math.min(size.height - area.top, height - at.top) }).png().toBuffer();
+  return sharp(image).composite([{ input: shade, ...at }, { input: await sharp(letters, { raw }).png().toBuffer(), left: Math.max(spot.left, 0), top: spot.top }]).png().toBuffer();
+}
+
 /** Draws one screen. null when there is nothing worth showing, or it has letters the font doesn't have. */
 export async function draw(art: Art, load: Load = download): Promise<Buffer | null> {
   const { instead: _, ...shown } = art;
@@ -167,51 +269,62 @@ export async function draw(art: Art, load: Load = download): Promise<Buffer | nu
   }
 
   if (art.kind === 'ideas') {
-    // Telegram shows a square picture larger than a tall one, so the banners go two by two.
-    const gap = 16;
-    const half = (WIDTH - 3 * gap) / 2;
-    const banner = async (item: (typeof art.items)[number], width: number, height: number): Promise<Buffer | null> => {
+    const gap = 12;
+    const width = WIDTH - 2 * gap;
+    // Telegram makes tall pictures small, so many banners are lower.
+    const height = art.items.length < 4 ? 320 : 244;
+    const banner = async (item: (typeof art.items)[number]): Promise<{ image: Buffer; free: number } | null> => {
       try {
-        if (item.banner) return await sharp(await load(item.banner), { limitInputPixels: 40_000_000 }).resize(width, height, { fit: 'cover', position: 'attention' }).removeAlpha().toColourspace('srgb').png().toBuffer();
+        if (item.banner) {
+          const whole = await sharp(await load(item.banner), { limitInputPixels: 40_000_000 }).resize(width, Math.round((width * 9) / 16), { fit: 'cover' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+          return { image: await sharp(whole.data, { raw: whole.info }).extract({ left: 0, top: bestStrip(whole.data, width, whole.info.height, height), width, height }).png().toBuffer(), free: width };
+        }
       } catch { /* The poster will do. */ }
       const poster = await open(item.poster);
       if (!poster) return null;
       const high = height - 40;
       const wide = Math.round((high * 2) / 3);
-      return sharp(await sharp(poster.image).resize(width, height, { fit: 'cover' }).blur(20).modulate({ brightness: 0.6 }).toBuffer())
+      const image = await sharp(await sharp(poster.image).resize(width, height, { fit: 'cover' }).blur(20).modulate({ brightness: 0.6 }).toBuffer())
         .composite([{ input: await small(poster, wide, high), left: art.rtl ? 20 : width - wide - 20, top: 20 }]).png().toBuffer();
+      return { image, free: width - wide - 20 };
     };
-    // With an odd number, the best one gets a whole row.
-    const odd = art.items.length % 2;
-    const places = art.items.map((item, i) => {
-      const whole = i === 0 && odd === 1;
-      return { item, width: whole ? WIDTH - 2 * gap : half, height: whole ? 340 : 268, x: whole || (i + odd) % 2 === 0 ? gap : 2 * gap + half };
-    });
-    const banners = await Promise.all(places.map((p) => banner(p.item, p.width, p.height)));
+    /** The title in its own letters, or else in ours. */
+    const name = async (item: (typeof art.items)[number], width: number, height: number): Promise<Buffer> => {
+      try {
+        // A translated title says more than a logo in another language.
+        if (item.logo && !/[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Cyrillic}]/u.test(item.title)) {
+          const whole = await sharp(await load(item.logo), { limitInputPixels: 40_000_000 }).ensureAlpha().toColourspace('srgb').png().toBuffer();
+          return await sharp(await sharp(whole).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 } }).toBuffer()).resize(width, height, { fit: 'inside' }).png().toBuffer();
+        }
+      } catch { /* Our letters will do. */ }
+      const { lines, step } = await d.fit(item.title, width, 2, { size: 64, bold: true });
+      const wide = Math.max(...lines.map((l) => l.width));
+      return sharp({ create: { width: wide, height: Math.ceil(step * lines.length + 14), channels: 4, background: '#0000' } })
+        .composite(lines.map((l, i) => ({ input: l.input, left: Math.round((wide - l.width) / 2), top: Math.round(i * step) }))).png().toBuffer();
+    };
+    const banners = await Promise.all(art.items.map(banner));
     if (!banners.some(Boolean)) return null;
     let y = gap;
     if (art.heading) {
-      const { lines, step } = await d.fit(art.heading, WIDTH - 4 * gap, 1, { size: 60, bold: true });
-      for (const line of lines) { d.putLine(line, 2 * gap, y + 4); y += step; }
-      y += 24;
+      const { lines, step } = await d.fit(art.heading, WIDTH - 4 * gap, 1, { size: 54, bold: true });
+      for (const line of lines) { d.putLine(line, 2 * gap, y); y += step; }
+      y += 14;
     }
-    for (const [i, { item, width, height, x }] of places.entries()) {
-      const shade = svg(width, height, '<defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0.2" stop-color="#05090d" stop-opacity="0"/><stop offset="0.62" stop-color="#05090d" stop-opacity="0.72"/><stop offset="1" stop-color="#05090d" stop-opacity="0.92"/></linearGradient></defs><rect width="100%" height="100%" fill="url(#g)"/>');
-      const tile = await (banners[i] ? sharp(banners[i]) : sharp({ create: { width, height, channels: 3, background: '#2a384a' } })).ensureAlpha()
-        .composite([{ input: shade }, { input: box(width, height, 20, '#fff'), blend: 'dest-in' }]).png().toBuffer();
-      d.put(tile, x, y, width);
-      d.put(svg(68, 68, `<circle cx="34" cy="34" r="32" fill="${ACCENT}" stroke="${BACK}" stroke-width="4"/>`), x + 12, y + 12, 68);
-      const number = await d.line(String(i + 1), { size: 42, bold: true, color: BACK });
-      d.putLine(number, x + 46 - (number.width - number.pad) / 2, y + 46 - number.height / 2);
-      const { lines, step } = await d.fit(item.title, width - 40, 2, { size: width > half ? 60 : 46, bold: true });
-      const note = item.note ? await d.fit(item.note, width - 40, 1, { size: 34, color: '#e4ebf1' }) : null;
-      let at = y + height - 16 - lines.length * step - (note ? 44 : 0);
-      for (const line of lines) { d.putLine(line, x + 20, at); at += step; }
-      if (note) d.putLine(note.lines[0]!, x + 20, at);
-      // The next one starts a new row, unless it goes beside this one.
-      if (x > gap || width > half) y += height + gap;
+    for (const [i, item] of art.items.entries()) {
+      const { image, free } = banners[i] ?? { image: await sharp({ create: { width, height, channels: 3, background: '#2a384a' } }).png().toBuffer(), free: width };
+      const number = await d.line(String(i + 1), { size: 38, bold: true, color: BACK });
+      const note = item.note ? (await d.fit(item.note, width - 120, 1, { size: 30, bold: true })).lines[0]! : null;
+      const badge = 56 + (note ? note.width - note.pad + 26 : 0);
+      const title = await name(item, Math.round(Math.min(width * 0.42, free - 60)), Math.round(height * 0.44));
+      const tile = await sharp(await putTitle(sharp, image, title, { width, height, free, badge: badge + 14, rtl: art.rtl })).ensureAlpha()
+        .composite([{ input: box(width, height, 32, '#fff'), blend: 'dest-in' }]).png().toBuffer();
+      d.put(tile, gap, y, width);
+      d.put(svg(badge, 56, `<rect width="${badge}" height="56" rx="28" fill="#05090d" fill-opacity="0.62"/><circle cx="${art.rtl ? badge - 28 : 28}" cy="28" r="24" fill="${ACCENT}"/>`), gap + 14, y + 14, badge);
+      d.putLine(number, gap + 42 - (number.width - number.pad) / 2, y + 42 - number.height / 2);
+      if (note) d.putLine(note, gap + 14 + 62, y + 42 - note.height / 2);
+      y += height + gap;
     }
-    return d.finish(y - gap + CLOCK);
+    return d.finish(y);
   }
 
   const posters = await Promise.all(art.items.map((item) => open(item.poster)));

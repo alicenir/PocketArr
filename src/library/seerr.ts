@@ -108,6 +108,13 @@ export class SeerrLibrary implements Library {
     };
   }
 
+  /** Seerr has no logos, but Radarr and Sonarr do. */
+  async logo({ kind, key }: MediaItem): Promise<string | undefined> {
+    if (!this.#downloads?.kinds().includes(kind)) return undefined;
+    const id = kind === 'movie' ? key : (await this.#title(kind, key, 'en')).externalIds?.tvdbId;
+    return id ? (await this.#downloads.get(kind, id))?.logo : undefined;
+  }
+
   async #server(kind: Kind): Promise<{ server: SeerrServer; profiles: Quality[] }> {
     const path = kind === 'movie' ? '/service/radarr' : '/service/sonarr';
     const servers = await this.#api.get<SeerrServer[]>(path);

@@ -4,7 +4,9 @@ import sharp from 'sharp';
 import { draw, mainColor } from '../src/adapters/drawing.ts';
 import type { Art, View } from '../src/core/types.ts';
 import { languages } from '../src/lang/index.ts';
-import { world } from './fakes.ts';
+import { ArrLibrary } from '../src/library/arr.ts';
+import { SeerrLibrary } from '../src/library/seerr.ts';
+import { serve, world } from './fakes.ts';
 
 describe('the drawings', () => {
   const poster = () => sharp({ create: { width: 500, height: 750, channels: 3, background: '#e02020' } }).jpeg().toBuffer();
@@ -47,10 +49,45 @@ describe('the drawings', () => {
     const items = [{ title: 'A', note: '1999', poster: 'a', banner: 'wide' }, { title: 'B', note: '', poster: 'b', banner: 'broken' }, { title: 'C', note: '', poster: 'c' }];
     assert.ok(await draw({ kind: 'ideas', rtl: true, instead, heading: 'X', items }, load));
     assert.deepEqual(asked.sort(), ['b', 'broken', 'c', 'wide']);
-    // Close to square, because Telegram shrinks tall pictures.
+    // Not too tall, because Telegram shrinks tall pictures.
     const five = Array.from({ length: 5 }, () => items[0]!);
     const [width, height] = await size(await draw({ kind: 'ideas', rtl: false, instead, heading: 'X', items: five }, load));
-    assert.ok(height! / width! < 1.15, `${height}`);
+    assert.ok(height! / width! < 1.4, `${height}`);
+  });
+
+  it('keep the faces in the strip that is cut out of a banner', async () => {
+    for (const [skin, top] of [['#e0ac86', 60], ['#6b4430', 170]] as const) {
+      const face = await sharp({ create: { width: 200, height: 160, channels: 3, background: skin } }).png().toBuffer();
+      const wide = await sharp({ create: { width: 1280, height: 720, channels: 3, background: '#20304a' } }).composite([{ input: face, left: 540, top }]).png().toBuffer();
+      const made = await draw({ kind: 'ideas', rtl: false, instead, heading: '', items: [1, 2, 3, 4].map(() => ({ title: 'A', note: '', banner: 'wide' })) }, async () => wide);
+      const { data } = await sharp(made!).extract({ left: 500, top: 12, width: 1, height: 244 }).raw().toBuffer({ resolveWithObject: true });
+      let rows = 0;
+      for (let k = 0; k < data.length; k += 3) if (data[k]! > data[k + 2]! + 20) rows++;
+      // The face is 121 rows high at this size, and nothing may be missing or written over it.
+      assert.ok(rows > 114, `${skin} ${rows}`);
+    }
+  });
+
+  it('write the title in the letters of the film, where they can be seen', async () => {
+    const plain = (color: string) => sharp({ create: { width: 1280, height: 720, channels: 3, background: color } }).png().toBuffer();
+    const logo = await sharp({ create: { width: 500, height: 100, channels: 4, background: '#00000000' } }).composite([{ input: { create: { width: 400, height: 60, channels: 4, background: '#101010' } }, left: 50, top: 20 }]).png().toBuffer();
+    const count = async (item: object, back: string, want: (r: number, g: number, b: number) => boolean) => {
+      const asked: string[] = [];
+      const made = await draw({ kind: 'ideas', rtl: false, instead, heading: '', items: [{ title: 'A', note: '', banner: 'wide', logo: 'logo', ...item }] }, async (url) => { asked.push(url); return url === 'logo' ? logo : url === 'wide' ? plain(back) : Promise.reject(new Error('404')); });
+      const { data } = await sharp(made!).extract({ left: 12, top: 12, width: 976, height: 320 }).raw().toBuffer({ resolveWithObject: true });
+      let n = 0;
+      for (let i = 0; i < data.length; i += 3) if (want(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
+      return { n, asked };
+    };
+    const white = (r: number, g: number, b: number) => Math.min(r, g, b) > 230;
+    const black = (r: number, g: number, b: number) => Math.max(r, g, b) < 40;
+    // A black logo stays black on a bright picture, and becomes white on a dark one.
+    assert.ok((await count({}, '#f0f0f0', black)).n > 15000);
+    assert.ok((await count({}, '#202830', white)).n > 15000);
+    // Without a logo, or with a translated title, the title is written out.
+    const broken = await count({ logo: 'broken', title: 'Written' }, '#202830', white);
+    assert.ok(broken.n > 1000 && broken.n < 15000, String(broken.n));
+    assert.deepEqual((await count({ title: 'לפני הזריחה' }, '#202830', white)).asked, ['wide']);
   });
 
   it('are left out when the font lacks the letters', async () => {
@@ -63,6 +100,26 @@ describe('the drawings', () => {
     const light = [r, g, b].reduce((sum, v, k) => sum + (v / 255) ** 2.2 * [0.2126, 0.7152, 0.0722][k]!, 0);
     assert.ok(1.05 / (light + 0.05) > 4.5);
     assert.deepEqual(mainColor(new Uint8Array(300)), [42, 56, 74]);
+  });
+});
+
+describe('the logos', () => {
+  it('come from Radarr and Sonarr, also with Seerr', async () => {
+    const images = [{ coverType: 'fanart', remoteUrl: 'https://x/wide.jpg' }, { coverType: 'clearlogo', remoteUrl: 'https://x/logo.png' }];
+    const arr = await serve(({ path }) => (path.endsWith('/lookup') ? [{ title: 'Dune', tmdbId: 438631, tvdbId: 5, images }] : []));
+    const seerr = await serve(({ path }) => (path === '/api/v1/tv/7' ? { id: 7, name: 'Dune', externalIds: { tvdbId: 5 } } : undefined));
+    const downloads = new ArrLibrary({ url: arr.url, apiKey: 'k' }, { url: arr.url, apiKey: 'k' });
+    try {
+      const [found] = await downloads.search('movie', 'Dune');
+      assert.deepEqual([found!.banner, found!.logo], ['https://x/wide.jpg', 'https://x/logo.png']);
+      const item = { ...found!, logo: undefined };
+      const library = new SeerrLibrary({ url: seerr.url, apiKey: 'k' }, downloads);
+      assert.equal(await library.logo(item), 'https://x/logo.png');
+      assert.equal(await library.logo({ ...item, kind: 'series', key: 7 }), 'https://x/logo.png');
+      assert.equal(await new SeerrLibrary({ url: seerr.url, apiKey: 'k' }).logo(item), undefined);
+    } finally {
+      await Promise.all([arr.close(), seerr.close()]);
+    }
   });
 });
 
