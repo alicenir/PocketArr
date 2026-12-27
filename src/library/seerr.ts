@@ -30,9 +30,17 @@ interface SeerrTitle {
   genres?: { name: string }[];
   externalIds?: { imdbId?: string; tvdbId?: number };
   seasons?: { seasonNumber: number }[];
+  /** Only for a single title, not in a search. */
+  relatedVideos?: { site: string; key: string; type: string; size: number }[];
   mediaInfo?: SeerrMediaInfo;
 }
 interface SeerrServer { id: number; isDefault: boolean; is4k: boolean; activeDirectory: string }
+
+/** The sharpest trailer. Seerr already looks for one in the person's language first. */
+function trailerOf({ relatedVideos }: SeerrTitle): string | undefined {
+  const [best] = (relatedVideos ?? []).filter((v) => v.type === 'Trailer' && v.site === 'YouTube' && v.key).sort((a, b) => b.size - a.size);
+  return best && `https://www.youtube.com/watch?v=${encodeURIComponent(best.key)}`;
+}
 
 function toItem(kind: Kind, raw: SeerrTitle, complete: boolean): MediaItem {
   const status = raw.mediaInfo?.status;
@@ -49,6 +57,7 @@ function toItem(kind: Kind, raw: SeerrTitle, complete: boolean): MediaItem {
     imdbId: raw.imdbId || raw.externalIds?.imdbId || undefined,
     rating: raw.voteAverage || undefined,
     genres: (raw.genres ?? []).map((g) => g.name),
+    trailer: trailerOf(raw),
     inLibrary: isWanted(status),
     available: status === AVAILABLE,
     seasons: (raw.seasons ?? []).map(({ seasonNumber }) => {

@@ -270,7 +270,7 @@ describe('Seerr', () => {
     const seerr = await serve(({ method, path, query, body }) => {
       const p = path.replace('/api/v1', '');
       if (p === '/search') return { results: [{ id: 7, mediaType: 'person', name: 'P' }, { id: 95396, mediaType: 'tv', name: query.get('query'), firstAirDate: '2022-02-17', posterPath: '/a.jpg' }] };
-      if (p === '/tv/95396') return { id: 95396, name: 'Severance', firstAirDate: '2022-02-17', seasons: [{ seasonNumber: 0 }, { seasonNumber: 1 }, { seasonNumber: 2 }], mediaInfo: { id: 3, status: 4, seasons: [{ seasonNumber: 1, status: 5 }] } };
+      if (p === '/tv/95396') return { id: 95396, name: 'Severance', firstAirDate: '2022-02-17', relatedVideos: [{ site: 'YouTube', key: 'clip', type: 'Clip', size: 2160 }, { site: 'YouTube', key: 'small', type: 'Trailer', size: 720 }, { site: 'YouTube', key: 'big', type: 'Trailer', size: 1080 }], seasons: [{ seasonNumber: 0 }, { seasonNumber: 1 }, { seasonNumber: 2 }], mediaInfo: { id: 3, status: 4, seasons: [{ seasonNumber: 1, status: 5 }] } };
       if (p === '/service/sonarr') return [{ id: 0, isDefault: true, is4k: false, activeDirectory: '/tv' }];
       if (p === '/service/sonarr/0') return { server: {}, profiles: [{ id: 5, name: 'HD' }] };
       if (p === '/request' && method === 'POST') return body;
@@ -281,6 +281,8 @@ describe('Seerr', () => {
     assert.equal(found!.title, 'Café & Co');
     const item = (await lib.get('series', 95396, 'en'))!;
     assert.deepEqual(item.seasons.map((s) => s.wanted), [false, true, false]);
+    assert.equal(item.trailer, 'https://www.youtube.com/watch?v=big');
+    assert.equal(found!.trailer, undefined);
     assert.equal(await lib.get('movie', 1, 'en'), null);
     await lib.add({ kind: 'series', key: 95396, qualityId: 5, seasons: null });
     assert.deepEqual(seerr.calls.at(-1)!.body, { mediaType: 'tv', mediaId: 95396, seasons: [2], is4k: false, serverId: 0, profileId: 5, rootFolder: '/tv' });
