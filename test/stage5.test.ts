@@ -45,7 +45,7 @@ describe('languages', () => {
     await w.admin.act('cfg:approval');
     w.store.setQuality(2, 'movie', { id: 1, name: 'HD-1080p' });
     await dana.send('/movie Dune');
-    await dana.press('Скачать');
+    await dana.press('Запросить');
     const sent: string[] = [];
     w.engine.outbox.apps.set('telegram', async (_to, view) => { sent.push(view.text); });
     w.radarr.state.movies[0].hasFile = true;
@@ -102,9 +102,9 @@ describe('plain words in a conversation', () => {
 
   it('fills in season and quality', async () => {
     await w.admin.send('get me season 2 of Severance in 2160p please');
-    assert.equal(w.admin.view!.title, 'Severance (2022)');
+    assert.equal(w.admin.view!.title, '📺 Severance (2022)');
     assert.ok(w.admin.labels().includes('📋 Seasons: 2'));
-    await w.admin.press('Get it');
+    await w.admin.press('Request');
     assert.deepEqual(w.sonarr.state.series[0].seasons.map((s: any) => s.monitored), [false, false, true]);
     assert.equal(w.sonarr.state.series[0].qualityProfileId, 6);
   });
@@ -112,7 +112,7 @@ describe('plain words in a conversation', () => {
   it('prefers a title written exactly', async () => {
     await w.admin.send('dune 1984');
     assert.match(await w.admin.send('Long Show'), /Long Show overview/);
-    assert.equal(w.admin.view!.title, 'Long Show (2022)');
+    assert.equal(w.admin.view!.title, '📺 Long Show (2022)');
   });
 
   it('works in a group with /ask only', async () => {
@@ -120,7 +120,7 @@ describe('plain words in a conversation', () => {
     await w.admin.send('get me Dune', group);
     assert.equal(w.admin.reply, null);
     await w.admin.send('/ask get me Dune', group);
-    assert.equal(w.admin.view!.title, 'Dune (2021)');
+    assert.equal(w.admin.view!.title, '🎬 Dune (2021)');
   });
 
   it('answers questions and unknown sentences', async () => {
@@ -166,7 +166,7 @@ describe('the optional AI', () => {
     await w.admin.send("Ocean's Eleven");
     assert.equal(api.calls.length, 0);
     await w.admin.send('that desert one with the big worms');
-    assert.equal(w.admin.view!.title, 'Dune (2021)');
+    assert.equal(w.admin.view!.title, '🎬 Dune (2021)');
     assert.ok(w.admin.labels().includes('🎞 Ultra-HD 2160p'));
     const { body } = api.calls[0]!;
     assert.deepEqual(body.messages, [{ role: 'user', content: 'that desert one with the big worms' }]);
@@ -178,7 +178,7 @@ describe('the optional AI', () => {
     for (const bad of [() => { throw new Error('400'); }, () => said(nothing, 'refusal'), () => said({ x: 1 }), () => said({ ...nothing, title: 'Zzzz' })]) {
       answer = bad;
       await w.admin.send('get me the movie Dune');
-      assert.equal(w.admin.view!.title, 'Dune (2021)');
+      assert.equal(w.admin.view!.title, '🎬 Dune (2021)');
     }
   });
 
@@ -192,7 +192,7 @@ describe('the optional AI', () => {
     await w.admin.press("Ocean's Eleven");
     assert.match(w.admin.view!.text, /A heist/);
     assert.ok(w.admin.labels().includes('🎞 Ultra-HD 2160p'));
-    const add = w.admin.actionOf('Get it');
+    const add = w.admin.actionOf('Request');
     await w.admin.act(add);
     assert.match(w.admin.view!.text, /was added/);
     assert.ok(w.admin.view!.photo);
@@ -205,7 +205,7 @@ describe('the optional AI', () => {
     await w.admin.press('Dune (1984)');
     await w.admin.press('Back to the list');
     await w.admin.press('Severance');
-    await w.admin.press('Get it');
+    await w.admin.press('Request');
     assert.equal(w.sonarr.state.series.length, 1);
   });
 
@@ -233,7 +233,7 @@ describe('the optional AI', () => {
     answer = () => said({ ...nothing, intent: 'suggest', ideas: [{ title: 'Dune', year: 2021, kind: 'movie' }] });
     await dana.send('something with sand');
     await dana.press('Dune');
-    await dana.press('Get it');
+    await dana.press('Request');
     if (dana.labels().some((l) => l.includes('HD-1080p'))) { await dana.press('HD-1080p'); await dana.press('Only this time'); }
     assert.match(dana.view!.text, /asked the admin/);
     assert.equal(w.radarr.state.movies.length, 0);

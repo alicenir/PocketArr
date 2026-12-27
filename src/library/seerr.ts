@@ -32,6 +32,8 @@ interface SeerrTitle {
   seasons?: { seasonNumber: number }[];
   /** Only for a single title, not in a search. */
   relatedVideos?: { site: string; key: string; type: string; size: number }[];
+  credits?: { cast?: { name: string }[]; crew?: { name: string; job: string }[] };
+  createdBy?: { name: string }[];
   mediaInfo?: SeerrMediaInfo;
 }
 interface SeerrServer { id: number; isDefault: boolean; is4k: boolean; activeDirectory: string }
@@ -58,6 +60,9 @@ function toItem(kind: Kind, raw: SeerrTitle, complete: boolean): MediaItem {
     rating: raw.voteAverage || undefined,
     genres: (raw.genres ?? []).map((g) => g.name),
     trailer: trailerOf(raw),
+    released: raw.releaseDate || raw.firstAirDate || undefined,
+    makers: (kind === 'movie' ? (raw.credits?.crew ?? []).filter((c) => c.job === 'Director') : raw.createdBy ?? []).slice(0, 2).map((c) => c.name),
+    cast: (raw.credits?.cast ?? []).slice(0, 3).map((c) => c.name),
     inLibrary: isWanted(status),
     available: status === AVAILABLE,
     seasons: (raw.seasons ?? []).map(({ seasonNumber }) => {

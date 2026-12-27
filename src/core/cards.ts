@@ -1,6 +1,6 @@
 import type { Idea } from './ai.ts';
 import type { Kind, Library, MediaItem, Quality } from '../library/types.ts';
-import { atLeast, duration, isRtl, onPoster, plain, rows, text, typed, type Context } from './context.ts';
+import { atLeast, duration, isRtl, longDate, onPoster, plain, rows, text, typed, type Context } from './context.ts';
 import type { Qualities } from './quality.ts';
 import type { Requests } from './requests.ts';
 import type { Store } from './store.ts';
@@ -26,6 +26,8 @@ export interface SearchHints {
 
 export const titleOf = (item: Pick<MediaItem, 'title' | 'year'>): string =>
   item.year && !item.title.includes(String(item.year)) ? `${item.title} (${item.year})` : item.title;
+
+const headingOf = (item: MediaItem): string => `${item.kind === 'movie' ? '🎬' : '📺'} ${titleOf(item)}`;
 
 /** They wrote this title, with or without its year. */
 export const isExactly = (item: MediaItem, words: string): boolean => sameTitle(item.title, words) || sameTitle(`${item.title} ${item.year}`, words);
@@ -145,9 +147,14 @@ export class Cards {
   }
 
   /** Goes to a result and fills in what the search left out. */
-  async #open({ lang, user }: Context, session: Session, index: number): Promise<void> {
+  async #open({ lang, user, from }: Context, session: Session, index: number): Promise<void> {
     const item = session.items[index]!;
-    if (!item.complete) session.items[index] = (await this.#library.get(item.kind, item.key, lang)) ?? { ...item, complete: true };
+    const [full] = await Promise.all([
+      item.complete ? item : this.#library.get(item.kind, item.key, lang),
+      // Only Telegram gets the picture with the logo.
+      from.platform === 'telegram' ? this.#addLogos([item]) : undefined,
+    ]);
+    session.items[index] = { ...(full ?? { ...item, complete: true }), logo: full?.logo ?? item.logo };
     const opened = session.items[index]!;
     Object.assign(session, { index, menu: 'card', quality: null, seasons: opened.kind === 'series' && opened.inLibrary ? [] : null, page: 0, adding: false, opened: true });
     const known = opened.kind === 'series' ? (session.wantSeasons ?? []).filter((n) => opened.seasons.some((s) => s.number === n && !s.wanted)) : [];
@@ -195,7 +202,7 @@ export class Cards {
         if (this.#qualities.preferred(user, item.kind, allowed)?.id === quality.id) return session.adding ? this.#add(ctx, id, session) : card();
         session.menu = 'keep';
         return show({
-          title: titleOf(item),
+          title: headingOf(item),
           text: say('keepQuality', { quality: quality.name }),
           photo: item.poster,
           samePhoto: true,
@@ -229,7 +236,7 @@ export class Cards {
         if (!atLeast(user, 'mod')) return { notice: say('notAllowed') };
         session.menu = 'remove';
         return show({
-          title: titleOf(item),
+          title: headingOf(item),
           text: say('removeSure', { title: titleOf(item) }),
           photo: item.poster,
           samePhoto: true,
@@ -280,7 +287,7 @@ export class Cards {
     const allowed = await this.#qualities.allowed(user, item.kind);
     const current = session.quality ?? this.#qualities.preferred(user, item.kind, allowed);
     return {
-      title: titleOf(item),
+      title: headingOf(item),
       text: say('pickQuality'),
       photo: item.poster,
       samePhoto: true,
@@ -302,7 +309,7 @@ export class Cards {
     if (page > 0) turn.push({ label: say('previous'), action: `s:${id}:se:${page - 1}` });
     if (page < pages - 1) turn.push({ label: say('next'), action: `s:${id}:se:${page + 1}` });
     return {
-      title: titleOf(item),
+      title: headingOf(item),
       text: say('chooseSeasons', { seasons: this.#seasonNames(say, session) }),
       photo: item.poster,
       samePhoto: true,
@@ -326,64 +333,49 @@ export class Cards {
     const item = session.items[session.index]!;
     const others = session.items.length - 1;
     const facts = [
-      item.kind === 'movie' ? '🎬' : '📺',
-      [item.rating && `⭐ ${item.rating.toFixed(1)}`, item.runtime && duration(item.runtime, lang), item.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · ') || say(item.kind),
-    ].join(' ');
+      item.rating && `⭐ ${item.rating.toFixed(1)}/10`,
+      item.runtime && `⏳ ${duration(item.runtime, lang, 'narrow')}`,
+      item.genres?.length && `🎭 ${item.genres.slice(0, 3).join(', ')}`,
+    ].filter(Boolean).join(' | ');
     const state = item.available ? say('inLibraryReady') : item.inLibrary ? say('inLibraryWaiting') : '';
-    const act = (label: string, action: string, tone?: Button['tone']): Button => ({ label, action: `s:${id}:${action}`, ...(tone ? { tone } : {}) });
+    const released = item.released && longDate(item.released, lang);
+    const about = [
+      released && `📅 ${say('releaseDate', { date: released })}`,
+      item.makers?.length && `👥 ${say(item.kind === 'movie' ? 'director' : 'creator', { names: item.makers.join(', ') })}`,
+      item.cast?.length && `🎭 ${say('cast', { names: item.cast.join(', ') })}`,
+    ].filter(Boolean).join('\n');
+    const act = (label: string, action: string): Button => ({ label, action: `s:${id}:${action}` });
 
-    const buttons: Button[][] = [];
+    const page = item.imdbId ? `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/`
+      : item.tmdbId ? `https://www.themoviedb.org/${item.kind === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` : '';
+    const main: Button[] = [];
+    const choices: Button[] = [];
     const canPickSeasons = item.kind === 'series' && item.seasons.some((s) => !s.wanted);
     if (!item.inLibrary) {
       const allowed = await this.#qualities.allowed(user, item.kind);
       const quality = session.quality ?? this.#qualities.preferred(user, item.kind, allowed);
-      buttons.push([act(say('add'), 'add', 'main')]);
-      const choices: Button[] = [];
+      main.push(act(say(item.kind === 'movie' ? 'addMovie' : 'addSeries'), 'add'));
       if (quality && allowed.length > 1) choices.push(act(`🎞 ${quality.name}`, 'ql'));
-      if (canPickSeasons) choices.push(act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0'));
-      if (choices.length) buttons.push(choices);
     } else {
-      if (canPickSeasons) {
-        if (session.seasons?.length) buttons.push([act(say('addSeasons', { seasons: this.#seasonNames(say, session) }), 'add', 'main')]);
-        buttons.push([act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0')]);
-      }
-      if (!item.available) buttons.push([act(say('tellMe'), 'w')]);
-      if (atLeast(user, 'mod')) buttons.push([act(say('remove'), 'rm')]);
+      if (canPickSeasons && session.seasons?.length) main.push(act(say('addSeasons', { seasons: this.#seasonNames(say, session) }), 'add'));
+      if (!item.available) (main.length ? choices : main).push(act(say('tellMe'), 'w'));
     }
+    if (canPickSeasons) choices.push(act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0'));
+    if (item.inLibrary && atLeast(user, 'mod')) choices.push(act(say('remove'), 'rm'));
+    if (page) main.push({ label: say('moreInfo'), url: page });
     const leave = [act(say('cancel'), 'x')];
     if (session.list) leave.unshift(act(say('backToList'), 'list'));
     else if (others) leave.unshift(act(say('moreResults', { n: others }), 'list'));
-    buttons.push(leave);
 
-    const links = [
-      item.trailer && { label: say('trailer'), url: item.trailer },
-      item.imdbId && { label: 'IMDb', url: `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/` },
-      item.tmdbId && { label: 'TMDB', url: `https://www.themoviedb.org/${item.kind === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` },
-    ].filter((link) => !!link);
-    const words = (row: Button[]) => row.map((b) => ({ ...b, label: plain(b.label) }));
-    const [first, second, ...rest] = buttons;
-    const trailer = item.trailer ? [{ label: plain(say('trailer')), url: item.trailer }] : [];
-    const art: View['art'] = {
-      kind: 'title',
-      rtl: isRtl(lang),
-      title: item.title,
-      poster: item.poster,
-      facts: [item.year, item.kind === 'series' && say('series'), item.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · '),
-      rating: item.rating ? item.rating.toFixed(1) : '',
-      length: item.runtime ? duration(item.runtime, lang) : '',
-      instead: {
-        title: '',
-        text: state,
-        links: links.filter((link) => link.url !== item.trailer),
-        // One choice fits next to the main button.
-        buttons: [
-          ...(!item.inLibrary && second?.length === 1 && rest.length ? [words([...first!, ...second])] : [first!, second!].filter((row) => row !== leave).map(words)),
-          ...rest.filter((row) => row !== leave).map(words),
-          words([...trailer, ...leave]),
-        ],
-      },
+    return {
+      art: { kind: 'title', rtl: isRtl(lang), title: item.title, poster: item.poster, banner: item.banner, logo: item.logo, instead: {} },
+      title: headingOf(item),
+      text: [facts, state].filter(Boolean).join('\n'),
+      details: item.overview,
+      about,
+      photo: item.poster,
+      buttons: [item.trailer ? [{ label: say('trailer'), url: item.trailer }] : [], main, ...rows(choices, 2), leave].filter((row) => row.length),
     };
-    return { art, title: titleOf(item), text: [facts, state].filter(Boolean).join('\n'), details: item.overview, links, photo: item.poster, buttons };
   }
 }
 

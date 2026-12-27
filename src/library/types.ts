@@ -29,6 +29,11 @@ export interface MediaItem {
   rating?: number | undefined;
   genres?: string[];
   trailer?: string | undefined;
+  /** When it first came out, such as 2021-10-22. */
+  released?: string | undefined;
+  /** Who directed the movie, or who created the show. */
+  makers?: string[];
+  cast?: string[];
   inLibrary: boolean;
   available: boolean;
   seasons: Season[];

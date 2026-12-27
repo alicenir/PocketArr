@@ -39,7 +39,7 @@ const poster = (n: number) => `https://image.example/${n}.jpg`;
 /** Radarr with a few movies. Behaves like the real one for the calls we make. */
 export async function fakeRadarr() {
   const known = [
-    { title: 'Dune', year: 2021, tmdbId: 438631, imdbId: 'tt1160419', runtime: 155, overview: 'Spice & <sand>.', genres: ['Science Fiction', 'Adventure', 'Drama'], ratings: { imdb: { value: 8 } }, youTubeTrailerId: 'abc', remotePoster: poster(1), titleSlug: 'dune' },
+    { title: 'Dune', year: 2021, tmdbId: 438631, imdbId: 'tt1160419', runtime: 155, overview: 'Spice & <sand>.', genres: ['Science Fiction', 'Adventure', 'Drama'], ratings: { imdb: { value: 8 } }, youTubeTrailerId: 'abc', remotePoster: poster(1), titleSlug: 'dune', inCinemas: '2021-10-22T00:00:00Z' },
     { title: 'Dune', year: 1984, tmdbId: 841, runtime: 137, overview: 'The older one.', remotePoster: poster(2), titleSlug: 'dune-1984' },
     { title: "Ocean's Eleven", year: 2001, tmdbId: 161, runtime: 116, overview: 'A heist.', remotePoster: poster(3), titleSlug: 'oceans-eleven' },
   ];
@@ -116,7 +116,7 @@ export class Person {
   async #take(reply: Reply | null) {
     this.reply = reply;
     // The way a person reads it: the story belongs to the text.
-    if (reply?.view) this.view = { ...reply.view, text: [reply.view.text, reply.view.details].filter(Boolean).join('\n\n') };
+    if (reply?.view) this.view = { ...reply.view, text: [reply.view.text, reply.view.details, reply.view.about].filter(Boolean).join('\n\n') };
     return reply;
   }
   async send(text: string, extra: Partial<Incoming> = {}): Promise<string> {

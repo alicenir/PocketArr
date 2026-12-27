@@ -72,7 +72,7 @@ describe('searching and adding', () => {
 
   it('finds titles with an apostrophe', async () => {
     await w.admin.send("/movie Ocean's Eleven");
-    assert.equal(w.admin.view!.title, "Ocean's Eleven (2001)");
+    assert.equal(w.admin.view!.title, "🎬 Ocean's Eleven (2001)");
   });
 
   it('lets people pick from a list when the title is not clear', async () => {
@@ -87,11 +87,11 @@ describe('searching and adding', () => {
       await v.admin.press('Next');
       assert.deepEqual(v.admin.labels(), ['🎬 Part 9 (2008)', '🎬 Part 10 (2009)', '◀ Previous', '✖ Cancel']);
       await v.admin.press('Part 10');
-      assert.equal(v.admin.view!.title, 'Part 10 (2009)');
+      assert.equal(v.admin.view!.title, '🎬 Part 10 (2009)');
       await v.admin.press('More results (9)');
       assert.ok(v.admin.labels().includes('🎬 Part 9 (2008)'), 'comes back to the same page');
       await v.admin.send('/movie Part 3');
-      assert.equal(v.admin.view!.title, 'Part 3 (2002)');
+      assert.equal(v.admin.view!.title, '🎬 Part 3 (2002)');
     } finally { await v.close(); }
   });
 
@@ -104,23 +104,24 @@ describe('searching and adding', () => {
     const dana = await w.join('Dana', 'mod');
     await dana.send('/movie Dune');
     // They wrote this title, so it opens at once. The other one is a step away.
-    assert.match(dana.view!.text, /^🎬 ⭐ 8\.0 · 2 hr, 35 min · Science Fiction, Adventure\n/);
-    assert.deepEqual(dana.view!.links!.map((l) => l.label), ['▶ Trailer', 'IMDb', 'TMDB']);
+    assert.match(dana.view!.text, /^⭐ 8\.0\/10 \| ⏳ 2h 35m \| 🎭 Science Fiction, Adventure, Drama\n\nSpice & <sand>\.\n\n📅 Release Date: October 22, 2021$/);
+    assert.deepEqual(dana.view!.buttons!.map((row) => row.map((b) => b.label)), [['🎬 Watch Trailer'], ['＋ Request Movie', 'ℹ️ More Info'], ['📋 More results (1)', '✖ Cancel']]);
+    assert.deepEqual(dana.view!.buttons!.flat().flatMap((b) => b.url ?? []), ['https://www.youtube.com/watch?v=abc', 'https://www.imdb.com/title/tt1160419/']);
     await dana.press('More results (1)');
     assert.ok(dana.view!.samePhoto);
     assert.deepEqual(dana.labels(), ['🎬 Dune (2021)', '🎬 Dune (1984)', '✖ Cancel']);
     await dana.press('Dune (1984)');
-    assert.equal(dana.view!.title, 'Dune (1984)');
+    assert.equal(dana.view!.title, '🎬 Dune (1984)');
     await dana.press('More results');
     await dana.press('Dune (2021)');
-    await dana.press('Get it');
+    await dana.press('Request');
     assert.match(dana.view!.text, /Which quality/);
     await dana.press('2160p');
     assert.match(await dana.press('Make default'), /was added/);
     const added = w.radarr.state.movies[0];
     assert.deepEqual([added.tmdbId, added.qualityProfileId, added.rootFolderPath, added.addOptions.searchForMovie], [438631, 2, '/movies', true]);
     await dana.send("/movie Ocean's");
-    assert.match(await dana.press('Get it'), /was added/);
+    assert.match(await dana.press('Request'), /was added/);
     assert.equal(w.radarr.state.movies[1].qualityProfileId, 2);
   });
 
@@ -134,7 +135,7 @@ describe('searching and adding', () => {
     await w.admin.press('720p');
     await w.admin.press('Only this time');
     assert.ok(w.admin.labels().includes('🎞 HD-720p'));
-    await w.admin.press('Get it');
+    await w.admin.press('Request');
     assert.equal(w.radarr.state.movies[0].qualityProfileId, 3);
     assert.match(await w.admin.send('/quality'), /Movies: HD-1080p/);
   });
@@ -145,8 +146,8 @@ describe('searching and adding', () => {
     await w.admin.send('/qualities');
     await w.admin.press('Ultra-HD');
     await dana.send('/movie Dune');
-    const id = dana.actionOf('Get it').split(':')[1];
-    await dana.press('Get it');
+    const id = dana.actionOf('Request').split(':')[1];
+    await dana.press('Request');
     assert.ok(!dana.labels().some((l) => l.includes('Ultra')));
     await dana.act(`s:${id}:q:2`);
     assert.match(dana.view!.text, /Which quality/);
@@ -160,7 +161,7 @@ describe('searching and adding', () => {
     await w.admin.press('Season 2');
     await w.admin.press('Done');
     assert.ok(w.admin.labels().includes('📋 Seasons: 2'));
-    await w.admin.press('Get it');
+    await w.admin.press('Request');
     await w.admin.press('1080p');
     await w.admin.press('Only this time');
     const show = w.sonarr.state.series[0];
@@ -172,7 +173,7 @@ describe('searching and adding', () => {
     await w.admin.press('Season 2');
     await w.admin.press('Season 1');
     await w.admin.press('Done');
-    await w.admin.press('Get season 1');
+    await w.admin.press('Request season 1');
     assert.deepEqual(w.sonarr.state.series[0].seasons.map((s: any) => s.monitored), [false, true, true]);
     assert.deepEqual(w.sonarr.calls.filter((c) => c.path.endsWith('/command')).map((c) => c.body), [{ name: 'SeasonSearch', seriesId: 1, seasonNumber: 1 }]);
   });
@@ -180,7 +181,7 @@ describe('searching and adding', () => {
   it('adds a whole show without the specials', async () => {
     w.store.setQuality(1, 'series', { id: 5, name: 'WEB-1080p' });
     await w.admin.send('/series Severance');
-    await w.admin.press('Get it');
+    await w.admin.press('Request');
     const show = w.sonarr.state.series[0];
     assert.deepEqual(show.seasons.map((s: any) => s.monitored), [false, true, true]);
     assert.equal(show.addOptions.monitor, 'all');
@@ -203,7 +204,7 @@ describe('searching and adding', () => {
     assert.match(await dana.act(w.admin.actionOf('More results'), group), /belongs to someone else/);
     await w.admin.press('More results');
     await w.admin.press('Dune (1984)');
-    assert.equal(w.admin.view!.title, 'Dune (1984)');
+    assert.equal(w.admin.view!.title, '🎬 Dune (1984)');
     assert.equal(await dana.send('hello everyone', group), '');
     assert.equal(dana.reply, null);
   });
@@ -211,7 +212,7 @@ describe('searching and adding', () => {
   it('adds once on a double tap', async () => {
     w.store.setQuality(1, 'movie', { id: 1, name: 'HD-1080p' });
     await w.admin.send('/movie Dune');
-    const add = w.admin.actionOf('Get it');
+    const add = w.admin.actionOf('Request');
     await Promise.all([w.engine.handle({ ...w.admin.from, action: add }), w.engine.handle({ ...w.admin.from, action: add })]);
     assert.equal(w.radarr.calls.filter((c) => c.method === 'POST').length, 1);
   });
@@ -219,7 +220,7 @@ describe('searching and adding', () => {
   it('lets moderators remove a title, after asking, and members not at all', async () => {
     w.store.setQuality(1, 'movie', { id: 1, name: 'HD-1080p' });
     await w.admin.send('/movie Dune');
-    await w.admin.press('Get it');
+    await w.admin.press('Request');
     const dana = await w.join('Dana');
     await dana.send('/movie Dune');
     assert.ok(!dana.labels().some((l) => l.includes('Remove')));
@@ -235,9 +236,9 @@ describe('searching and adding', () => {
     w.store.setQuality(1, 'movie', { id: 1, name: 'HD-1080p' });
     await w.admin.send('/movie Dune');
     w.radarr.state.down = true;
-    assert.match(await w.admin.press('Get it'), /isn't answering/);
+    assert.match(await w.admin.press('Request'), /isn't answering/);
     w.radarr.state.down = false;
-    assert.match(await w.admin.press('Get it'), /was added/);
+    assert.match(await w.admin.press('Request'), /was added/);
     assert.ok(!w.logs.join().includes('rkey'));
   });
 
@@ -270,7 +271,7 @@ describe('Seerr', () => {
     const seerr = await serve(({ method, path, query, body }) => {
       const p = path.replace('/api/v1', '');
       if (p === '/search') return { results: [{ id: 7, mediaType: 'person', name: 'P' }, { id: 95396, mediaType: 'tv', name: query.get('query'), firstAirDate: '2022-02-17', posterPath: '/a.jpg' }] };
-      if (p === '/tv/95396') return { id: 95396, name: 'Severance', firstAirDate: '2022-02-17', relatedVideos: [{ site: 'YouTube', key: 'clip', type: 'Clip', size: 2160 }, { site: 'YouTube', key: 'small', type: 'Trailer', size: 720 }, { site: 'YouTube', key: 'big', type: 'Trailer', size: 1080 }], seasons: [{ seasonNumber: 0 }, { seasonNumber: 1 }, { seasonNumber: 2 }], mediaInfo: { id: 3, status: 4, seasons: [{ seasonNumber: 1, status: 5 }] } };
+      if (p === '/tv/95396') return { id: 95396, name: 'Severance', firstAirDate: '2022-02-17', createdBy: [{ name: 'Dan' }], credits: { cast: ['A', 'B', 'C', 'D'].map((name) => ({ name })) }, relatedVideos: [{ site: 'YouTube', key: 'clip', type: 'Clip', size: 2160 }, { site: 'YouTube', key: 'small', type: 'Trailer', size: 720 }, { site: 'YouTube', key: 'big', type: 'Trailer', size: 1080 }], seasons: [{ seasonNumber: 0 }, { seasonNumber: 1 }, { seasonNumber: 2 }], mediaInfo: { id: 3, status: 4, seasons: [{ seasonNumber: 1, status: 5 }] } };
       if (p === '/service/sonarr') return [{ id: 0, isDefault: true, is4k: false, activeDirectory: '/tv' }];
       if (p === '/service/sonarr/0') return { server: {}, profiles: [{ id: 5, name: 'HD' }] };
       if (p === '/request' && method === 'POST') return body;
@@ -283,6 +284,7 @@ describe('Seerr', () => {
     assert.deepEqual(item.seasons.map((s) => s.wanted), [false, true, false]);
     assert.equal(item.trailer, 'https://www.youtube.com/watch?v=big');
     assert.equal(found!.trailer, undefined);
+    assert.deepEqual([item.released, item.makers, item.cast], ['2022-02-17', ['Dan'], ['A', 'B', 'C']]);
     assert.equal(await lib.get('movie', 1, 'en'), null);
     await lib.add({ kind: 'series', key: 95396, qualityId: 5, seasons: null });
     assert.deepEqual(seerr.calls.at(-1)!.body, { mediaType: 'tv', mediaId: 95396, seasons: [2], is4k: false, serverId: 0, profileId: 5, rootFolder: '/tv' });
@@ -328,7 +330,7 @@ describe('Telegram', () => {
     say('/movie@PocketBot Dune');
     await until(() => sent('sendPhoto').length === 1);
     const { body } = sent('sendPhoto')[0]!;
-    assert.match(body.caption, /<b>Dune \(2021\)<\/b>[\s\S]*Spice &amp; &lt;sand&gt;/);
+    assert.match(body.caption, /<b>🎬 Dune \(2021\)<\/b>[\s\S]*Spice &amp; &lt;sand&gt;/);
     const data = body.reply_markup.inline_keyboard.flat().map((b: any) => b.callback_data).filter(Boolean);
     assert.ok(data.every((d: string) => Buffer.byteLength(d) <= 64));
     // Pick the other result: the same message gets the new poster.
@@ -338,16 +340,16 @@ describe('Telegram', () => {
     assert.equal(sent('answerCallbackQuery').length, 1);
   });
 
-  it('draws a card with a folded story, safe links and one coloured button', async () => {
+  it('writes the facts of a title, and folds only a long story', async () => {
     const cards = sent('sendPhoto').length;
     say('/movie Dune');
     await until(() => sent('sendPhoto').length > cards);
     const { caption, reply_markup } = sent('sendPhoto').at(-1)!.body;
-    assert.match(caption, /<blockquote expandable>Spice &amp; &lt;sand&gt;\.<\/blockquote>\n\n<a href="https:\/\/www\.youtube\.com\/watch\?v=abc">▶ Trailer<\/a> · <a/);
-    assert.deepEqual(reply_markup.inline_keyboard.flat().filter((b: any) => b.style).map((b: any) => [b.text, b.style]), [['⬇️ Get it', 'primary']]);
-    const long = toHtml({ title: 'T', text: 'x', details: 'y'.repeat(3000), links: [{ label: 'IMDb', url: 'https://a.example/?a=1&b=2' }] }, 1024);
-    assert.ok(long.replace(/<[^>]+>/g, '').length <= 1024);
-    assert.match(long, /…<\/blockquote>\n\n<a href="https:\/\/a\.example\/\?a=1&amp;b=2">IMDb<\/a>$/);
+    assert.match(caption, /🎭 [^\n]+\n\nSpice &amp; &lt;sand&gt;\.\n\n📅 Release Date: October 22, 2021$/);
+    assert.deepEqual(reply_markup.inline_keyboard[0], [{ text: '🎬 Watch Trailer', url: 'https://www.youtube.com/watch?v=abc' }]);
+    const long = toHtml({ title: 'T', text: 'x', details: 'y'.repeat(3000), about: 'Cast: A & B' }, 1024);
+    assert.ok(long.replace(/<[^>]+>/g, '').replace('&amp;', '&').length <= 1024);
+    assert.match(long, /<blockquote expandable>y+…<\/blockquote>\n\nCast: A &amp; B$/);
   });
 
   it('draws ideas in one picture with number buttons, also when coming back to them', async () => {
@@ -369,9 +371,8 @@ describe('Telegram', () => {
       await until(() => sent('editMessageMedia').length > edits);
       const card = String(sent('editMessageMedia').at(-1)!.body);
       assert.match(card, /pocketarr\.jpg/);
-      assert.match(card, /"text":"Get it"/);
-      // The title is in the picture, so it isn't written below it again.
-      assert.doesNotMatch(card, /<b>Two/);
+      assert.match(card, /"text":"＋ Request Movie"/);
+      assert.match(card, /<b>🎬 Two/);
       press('list', true);
       await until(() => sent('editMessageMedia').length > edits + 1);
       assert.match(String(sent('editMessageMedia').at(-1)!.body), /pocketarr\.jpg/);
@@ -407,7 +408,7 @@ describe('Telegram', () => {
     const deleted = sent('deleteMessage').length;
     let body = sent('sendPhoto').at(-1)!.body;
     // Add, pick the first quality, use it once.
-    for (const pick of [/Get it/, /1080|HD/i, /once|this time/i]) {
+    for (const pick of [/Request/, /1080|HD/i, /once|this time/i]) {
       const button = buttons(body).find((b: any) => pick.test(b.text));
       if (!button) break;
       const count = sent('editMessageCaption').length;

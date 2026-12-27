@@ -11,16 +11,19 @@ const TEXT_LIMIT = 4096;
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const cut = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
 
+/** Longer stories are folded, so that the buttons stay on the screen. */
+const LONG = 500;
+
 /** Telegram counts the length without the tags, so cut first and add them after. */
 export function toHtml(view: View, limit: number): string {
   const title = view.title ? cut(view.title, 200) : '';
-  const links = (view.links ?? []).map((l) => l.label).join(' · ');
-  const body = cut(view.text, limit - title.length - links.length - 6);
-  const details = cut(view.details ?? '', Math.max(limit - title.length - links.length - body.length - 6, 0));
+  const about = cut(view.about ?? '', 400);
+  const body = cut(view.text, limit - title.length - about.length - 6);
+  const details = cut(view.details ?? '', Math.max(limit - title.length - about.length - body.length - 6, 0));
   return [
-    `${title ? `<b>${escape(title)}</b>${view.details === undefined ? '\n\n' : '\n'}` : ''}${escape(body)}`,
-    details && `<blockquote expandable>${escape(details)}</blockquote>`,
-    links && view.links!.map((l) => `<a href="${escape(l.url).replace(/"/g, '&quot;')}">${escape(l.label)}</a>`).join(' · '),
+    `${title ? `<b>${escape(title)}</b>${view.details === undefined ? '\n\n' : '\n'}` : ''}${escape(body)}`.trimEnd(),
+    details && (details.length > LONG ? `<blockquote expandable>${escape(details)}</blockquote>` : escape(details)),
+    escape(about),
   ].filter(Boolean).join('\n\n');
 }
 

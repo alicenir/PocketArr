@@ -36,6 +36,12 @@ export const isRtl = (lang: string): boolean => lang === 'he' || lang === 'ar';
 /** A label without the emoji in front. */
 export const plain = (label: string): string => label.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
 
+/** "October 22, 2021" in the person's language. */
+export function longDate(day: string, lang: string): string {
+  const date = new Date(day);
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeZone: 'UTC' }).format(date);
+}
+
 /** Buttons in rows of `size`. */
 export function rows<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
@@ -49,8 +55,8 @@ export function fileSize(bytes: number, lang: string): string {
 }
 
 /** "2 hr 5 min" in the person's language. Minutes stop mattering after a day. */
-export function duration(total: number, lang: string): string {
+export function duration(total: number, lang: string, style: 'short' | 'narrow' = 'short'): string {
   const days = Math.floor(total / 1440);
   const hours = Math.floor((total % 1440) / 60);
-  return new Intl.DurationFormat(lang, { style: 'short' }).format({ days, hours, minutes: days ? 0 : total % 60 });
+  return new Intl.DurationFormat(lang, { style }).format({ days, hours, minutes: days ? 0 : total % 60 });
 }

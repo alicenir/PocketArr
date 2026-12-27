@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import sharp from 'sharp';
-import { draw, mainColor } from '../src/adapters/drawing.ts';
+import { draw } from '../src/adapters/drawing.ts';
 import type { Art, View } from '../src/core/types.ts';
 import { languages } from '../src/lang/index.ts';
 import { ArrLibrary } from '../src/library/arr.ts';
@@ -12,14 +12,14 @@ describe('the drawings', () => {
   const poster = () => sharp({ create: { width: 500, height: 750, channels: 3, background: '#e02020' } }).jpeg().toBuffer();
   const instead = {};
   const size = async (made: Buffer | null) => { const { width, height } = await sharp(made!).metadata(); return [width, height]; };
-  const title = (name: string, more: object = {}): Art => ({ kind: 'title', rtl: false, instead, title: name, poster: 'p', facts: '2021', rating: '8.0', length: '2 hr', ...more });
+  const title = (name: string, more: object = {}): Art => ({ kind: 'title', rtl: false, instead, title: name, poster: 'p', ...more });
 
   it('are drawn in every language', async () => {
     for (const [lang, strings] of Object.entries(languages)) {
       const rtl = lang === 'he' || lang === 'ar';
       const queue: Art = { kind: 'queue', rtl, instead, heading: strings.queueTitle, items: [{ title: strings.downloadStarted, notes: [strings.paused], percent: 100, paused: true }] };
       assert.deepEqual(await size(await draw(queue, poster)), [1000, 457], lang);
-      assert.ok(await draw(title(strings.changeDownload, { rtl, facts: strings.series }), poster), lang);
+      assert.ok(await draw(title(strings.changeDownload, { rtl }), poster), lang);
     }
   });
 
@@ -95,11 +95,13 @@ describe('the drawings', () => {
     assert.equal(await draw(title('기생충'), poster), null);
   });
 
-  it('take a colour from the poster that white can be read on', () => {
-    const [r, g, b] = mainColor(new Uint8Array(Array.from({ length: 100 }, () => [255, 240, 0]).flat()));
-    const light = [r, g, b].reduce((sum, v, k) => sum + (v / 255) ** 2.2 * [0.2126, 0.7152, 0.0722][k]!, 0);
-    assert.ok(1.05 / (light + 0.05) > 4.5);
-    assert.deepEqual(mainColor(new Uint8Array(300)), [42, 56, 74]);
+  it('show a title as its whole banner, or as its poster', async () => {
+    const asked: string[] = [];
+    const load = async (url: string) => { asked.push(url); return poster(); };
+    const url = 'https://image.tmdb.org/t/p/w780/a.jpg';
+    assert.deepEqual(await size(await draw(title('X', { banner: url }), load)), [1000, 563]);
+    assert.deepEqual(asked, ['https://image.tmdb.org/t/p/w1280/a.jpg']);
+    assert.deepEqual(await size(await draw(title('X', { rtl: true }), poster)), [1000, 563]);
   });
 });
 
@@ -141,7 +143,7 @@ describe('the message that a download started', () => {
       remove: async (id) => { messages[Number(id)]!.view = null; },
     });
     await w.admin.send('/movie Dune');
-    await w.admin.press('Get it');
+    await w.admin.press('Request');
     if (w.admin.labels().includes('HD-1080p')) { await w.admin.press('HD-1080p'); await w.admin.press('Only this time'); }
     assert.match(w.admin.view!.text, /was added/);
   });

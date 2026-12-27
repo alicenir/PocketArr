@@ -27,7 +27,8 @@ export interface View {
   text: string;
   /** Longer reading, folded up where the app can do that. */
   details?: string;
-  links?: { label: string; url: string }[];
+  /** A few short facts, below the details. */
+  about?: string;
   photo?: string | undefined;
   /** The photo is the one already shown, so only the words need to change. */
   samePhoto?: boolean;
@@ -40,7 +41,7 @@ export interface View {
 
 /** `instead` is what changes about the message when the drawing is there, because the words are in it already. */
 export type Art = { rtl: boolean; instead: Partial<View> } & (
-  | { kind: 'title'; title: string; poster?: string | undefined; facts: string; rating: string; length: string }
+  | { kind: 'title'; title: string; poster?: string | undefined; banner?: string | undefined; logo?: string | undefined }
   | { kind: 'ideas'; heading: string; items: { title: string; note: string; poster?: string | undefined; banner?: string | undefined; logo?: string | undefined }[] }
   | { kind: 'queue'; heading: string; items: { title: string; notes: string[]; percent: number; paused: boolean; poster?: string | undefined }[] }
 );

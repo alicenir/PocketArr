@@ -234,7 +234,7 @@ If a title isn't found in your language, try its English name.
 
 - The first time you add something, you're asked which quality you want.
 - Choose **Make default** and you won't be asked again. Movies and shows each have their own default.
-- For one title only, tap the quality under **Get it** before you add it.
+- For one title only, tap the quality under **Request Movie** before you add it.
 - To change your default later, send `/quality` (on WhatsApp, `quality`).
 
 ## Using more than one app

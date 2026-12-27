@@ -88,7 +88,7 @@ describe('Discord', () => {
     assert.equal(w.store.users().length, 1);
     // The default quality chosen in Telegram is used here.
     const card = await command('7', 'movie', { title: 'Dune' });
-    assert.equal(card.body.embeds[0].title, 'Dune (2021)');
+    assert.equal(card.body.embeds[0].title, '🎬 Dune (2021)');
     assert.ok(find(card.body, 'HD-1080p'));
   });
 
@@ -98,7 +98,7 @@ describe('Discord', () => {
     const card = await command('8', 'movie', { title: "Ocean's" });
     assert.ok(!card.callback.data?.flags);
     assert.equal(card.callback.type, 5);
-    const add = find(card.body, 'Get it');
+    const add = find(card.body, 'Request');
     const other = await press('7', add);
     assert.equal(other.isEdit, false);
     assert.equal(other.body.flags, 64);
@@ -125,7 +125,7 @@ describe('Discord', () => {
   it('answers plain words in a private message', async () => {
     dispatch('MESSAGE_CREATE', message({ id: '901', channel_id: '61', content: 'Severance', author: { id: '7', username: 'x', discriminator: '0' }, channel_type: 1 }));
     const sent = await until(() => api.calls.find((c) => c.path === '/v10/channels/61/messages'));
-    assert.equal(sent.body.embeds[0].title, 'Severance (2022)');
+    assert.equal(sent.body.embeds[0].title, '📺 Severance (2022)');
   });
 
   it('fits long season lists and long people lists', async () => {

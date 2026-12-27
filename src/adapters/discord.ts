@@ -70,9 +70,8 @@ function components(buttons: Button[][]) {
 
 export function toMessage(view: View) {
   const card = !!(view.title || view.photo);
-  const links = (view.links ?? []).map((l) => `[${l.label}](${l.url})`).join(' · ');
-  const words = [view.text, view.details].filter(Boolean).join('\n\n');
-  const description = [cut(escapeMarkdown(words), 4094 - links.length), links].filter(Boolean).join('\n\n');
+  const words = [view.text, view.details, view.about].filter(Boolean).join('\n\n');
+  const description = cut(escapeMarkdown(words), 4096);
   const embed = card ? new EmbedBuilder().setDescription(description || null) : null;
   if (view.title) embed?.setTitle(cut(view.title, 256));
   if (view.photo) embed?.setImage(view.photo);

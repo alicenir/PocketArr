@@ -11,8 +11,7 @@ const BACK = '#0c1722';
 const ACCENT = '#1fa9ef';
 const KEEP = 20;
 
-type Color = [number, number, number];
-interface Poster { image: Buffer; color: Color }
+interface Film { title: string; poster?: string | undefined; banner?: string | undefined; logo?: string | undefined }
 interface Line { input: Buffer; width: number; height: number; pad: number; rtl: boolean }
 interface Words { size: number; bold?: boolean; color?: string }
 
@@ -24,29 +23,6 @@ const RIGHT_TO_LEFT = /^\P{L}*[\p{Script=Hebrew}\p{Script=Arabic}]/u;
 const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const svg = (width: number, height: number, inside: string) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">${inside}</svg>`);
 const box = (width: number, height: number, radius: number, fill: string) => svg(width, height, `<rect width="${width}" height="${height}" rx="${radius}" fill="${fill}"/>`);
-const css = ([r, g, b]: Color) => `rgb(${r},${g},${b})`;
-
-/** The liveliest colour of a picture, dark enough for white letters. */
-export function mainColor(pixels: Uint8Array): Color {
-  const hues = Array.from({ length: 12 }, () => ({ weight: 0, sum: [0, 0, 0] }));
-  for (let i = 0; i + 2 < pixels.length; i += 3) {
-    const [r, g, b] = [pixels[i]!, pixels[i + 1]!, pixels[i + 2]!];
-    const most = Math.max(r, g, b);
-    const range = most - Math.min(r, g, b);
-    if (range < 30) continue;
-    const hue = most === r ? ((g - b) / range + 6) % 6 : most === g ? (b - r) / range + 2 : (r - g) / range + 4;
-    const one = hues[Math.floor(hue * 2) % 12]!;
-    one.weight += range;
-    [r, g, b].forEach((v, k) => { one.sum[k]! += v * range; });
-  }
-  const best = hues.reduce((a, b) => (b.weight > a.weight ? b : a));
-  if (best.weight < pixels.length) return [42, 56, 74];
-  const color = best.sum.map((v) => v / best.weight);
-  const light = color.reduce((sum, v, k) => sum + (v / 255) ** 2.2 * [0.2126, 0.7152, 0.0722][k]!, 0);
-  // White on this is at least 5 to 1.
-  const dim = Math.min(1, (0.14 / light) ** (1 / 2.2));
-  return color.map((v) => Math.round(v * dim)) as Color;
-}
 
 class Drawing {
   readonly #sharp: typeof import('sharp').default;
@@ -224,48 +200,57 @@ export async function draw(art: Art, load: Load = download): Promise<Buffer | nu
   if (OTHER_LETTERS.test(JSON.stringify(shown))) return null;
   // Loaded only when needed: a computer it doesn't support still gets the words.
   const { default: sharp } = await import('sharp');
-  const open = async (url?: string): Promise<Poster | null> => {
+  const open = async (url?: string): Promise<Buffer | null> => {
     try {
       if (!url) return null;
-      const image = await sharp(await load(url), { limitInputPixels: 40_000_000 }).resize(400, 600, { fit: 'cover' }).removeAlpha().toColourspace('srgb').toBuffer();
-      return { image, color: mainColor(await sharp(image).resize(40, 60).raw().toBuffer()) };
+      return await sharp(await load(url), { limitInputPixels: 40_000_000 }).resize(400, 600, { fit: 'cover' }).removeAlpha().toColourspace('srgb').toBuffer();
     } catch {
       return null;
     }
   };
-  const small = (poster: Poster | null, width: number, height: number) =>
-    (poster ? sharp(poster.image).resize(width, height) : sharp({ create: { width, height, channels: 3, background: '#2a384a' } }))
+  const small = (poster: Buffer | null, width: number, height: number) =>
+    (poster ? sharp(poster).resize(width, height) : sharp({ create: { width, height, channels: 3, background: '#2a384a' } }))
       .ensureAlpha().composite([{ input: box(width, height, 16, '#fff'), blend: 'dest-in' }]).png().toBuffer();
   const d = new Drawing(sharp, art.rtl);
 
-  if (art.kind === 'title') {
-    const poster = await open(art.poster);
+  const banner = async (item: Film, width: number, height: number): Promise<{ image: Buffer; free: number } | null> => {
+    try {
+      if (item.banner) {
+        const whole = await sharp(await load(item.banner), { limitInputPixels: 40_000_000 }).resize(width, Math.round((width * 9) / 16), { fit: 'cover' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
+        return { image: await sharp(whole.data, { raw: whole.info }).extract({ left: 0, top: bestStrip(whole.data, width, whole.info.height, height), width, height }).png().toBuffer(), free: width };
+      }
+    } catch { /* The poster will do. */ }
+    const poster = await open(item.poster);
     if (!poster) return null;
-    const top = 660;
-    const behind = await sharp(poster.image).resize(WIDTH, top, { fit: 'cover' }).blur(28).modulate({ brightness: 0.6 }).toBuffer();
-    d.put(await small(poster, 400, 600), 300, 30, 400);
-    const { lines, step } = await d.fit(art.title, WIDTH - 2 * EDGE, 2, { size: 72, bold: true });
-    let y = top + 34;
-    for (const line of lines) { d.putLine(line, EDGE, y); y += step; }
-    if (art.facts) {
-      const facts = await d.fit(art.facts, WIDTH - 2 * EDGE, 1, { size: 40, color: '#e4ebf1' });
-      d.putLine(facts.lines[0]!, EDGE, y + 10);
-      y += 62;
-    }
-    let x = EDGE;
-    y += 26;
-    const chips = [...(art.rating ? [{ text: art.rating, star: true }] : []), ...(art.length ? [{ text: art.length, star: false }] : [])];
-    for (const { text, star } of chips) {
-      const line = await d.line(text, { size: 40, bold: true, color: star ? '#1d1503' : '#ffffff' });
-      const width = line.width - line.pad + 48 + (star ? 52 : 0);
-      d.put(box(width, 76, 18, star ? '#f2c94c' : 'rgba(255,255,255,0.2)'), x, y, width);
-      if (star) d.put(svg(40, 40, '<path fill="#1d1503" d="M20 2l5.500 11.800 12.900 1.600-9.500 8.900 2.400 12.800L20 30.800 8.700 37.100l2.400-12.800L1.600 15.400l12.900-1.600z"/>'), x + 20, y + 18, 40);
-      d.putLine(line, x + 24 + (star ? 46 : 0), y + 16);
-      x += width + 18;
-    }
-    const height = y + (chips.length ? 76 : -26) + 38;
-    const base = await sharp({ create: { width: WIDTH, height: Math.round(height), channels: 3, background: css(poster.color) } }).composite([{ input: behind, left: 0, top: 0 }]).png().toBuffer();
-    return d.finish(height, base);
+    const high = height - 40;
+    const wide = Math.round((high * 2) / 3);
+    const image = await sharp(await sharp(poster).resize(width, height, { fit: 'cover' }).blur(20).modulate({ brightness: 0.6 }).toBuffer())
+      .composite([{ input: await small(poster, wide, high), left: art.rtl ? 20 : width - wide - 20, top: 20 }]).png().toBuffer();
+    return { image, free: width - wide - 20 };
+  };
+  /** The title in its own letters, or else in ours. */
+  const name = async (item: Film, width: number, height: number): Promise<Buffer> => {
+    try {
+      // A translated title says more than a logo in another language.
+      if (item.logo && !/[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Cyrillic}]/u.test(item.title)) {
+        const whole = await sharp(await load(item.logo), { limitInputPixels: 40_000_000 }).ensureAlpha().toColourspace('srgb').png().toBuffer();
+        return await sharp(await sharp(whole).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 } }).toBuffer()).resize(width, height, { fit: 'inside' }).png().toBuffer();
+      }
+    } catch { /* Our letters will do. */ }
+    const { lines, step } = await d.fit(item.title, width, 2, { size: 64, bold: true });
+    const wide = Math.max(...lines.map((l) => l.width));
+    return sharp({ create: { width: wide, height: Math.ceil(step * lines.length + 14), channels: 4, background: '#0000' } })
+      .composite(lines.map((l, i) => ({ input: l.input, left: Math.round((wide - l.width) / 2), top: Math.round(i * step) }))).png().toBuffer();
+  };
+
+  if (art.kind === 'title') {
+    // As wide as the banner itself, so nothing is cut off.
+    const height = Math.round((WIDTH * 9) / 16);
+    // This one is larger than the strips, so it needs a sharper picture.
+    const made = await banner({ ...art, banner: art.banner?.replace(/(image\.tmdb\.org\/t\/p\/)(?:original|w780)\//, '$1w1280/') }, WIDTH, height);
+    if (!made) return null;
+    const title = await name(art, Math.round(Math.min(WIDTH * 0.5, made.free - 60)), Math.round(height * 0.34));
+    return sharp(await putTitle(sharp, made.image, title, { width: WIDTH, height, free: made.free, badge: 0, rtl: art.rtl })).jpeg({ quality: 90 }).toBuffer();
   }
 
   if (art.kind === 'ideas') {
@@ -273,36 +258,7 @@ export async function draw(art: Art, load: Load = download): Promise<Buffer | nu
     const width = WIDTH - 2 * gap;
     // Telegram makes tall pictures small, so many banners are lower.
     const height = art.items.length < 4 ? 320 : 244;
-    const banner = async (item: (typeof art.items)[number]): Promise<{ image: Buffer; free: number } | null> => {
-      try {
-        if (item.banner) {
-          const whole = await sharp(await load(item.banner), { limitInputPixels: 40_000_000 }).resize(width, Math.round((width * 9) / 16), { fit: 'cover' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
-          return { image: await sharp(whole.data, { raw: whole.info }).extract({ left: 0, top: bestStrip(whole.data, width, whole.info.height, height), width, height }).png().toBuffer(), free: width };
-        }
-      } catch { /* The poster will do. */ }
-      const poster = await open(item.poster);
-      if (!poster) return null;
-      const high = height - 40;
-      const wide = Math.round((high * 2) / 3);
-      const image = await sharp(await sharp(poster.image).resize(width, height, { fit: 'cover' }).blur(20).modulate({ brightness: 0.6 }).toBuffer())
-        .composite([{ input: await small(poster, wide, high), left: art.rtl ? 20 : width - wide - 20, top: 20 }]).png().toBuffer();
-      return { image, free: width - wide - 20 };
-    };
-    /** The title in its own letters, or else in ours. */
-    const name = async (item: (typeof art.items)[number], width: number, height: number): Promise<Buffer> => {
-      try {
-        // A translated title says more than a logo in another language.
-        if (item.logo && !/[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Cyrillic}]/u.test(item.title)) {
-          const whole = await sharp(await load(item.logo), { limitInputPixels: 40_000_000 }).ensureAlpha().toColourspace('srgb').png().toBuffer();
-          return await sharp(await sharp(whole).trim({ background: { r: 0, g: 0, b: 0, alpha: 0 } }).toBuffer()).resize(width, height, { fit: 'inside' }).png().toBuffer();
-        }
-      } catch { /* Our letters will do. */ }
-      const { lines, step } = await d.fit(item.title, width, 2, { size: 64, bold: true });
-      const wide = Math.max(...lines.map((l) => l.width));
-      return sharp({ create: { width: wide, height: Math.ceil(step * lines.length + 14), channels: 4, background: '#0000' } })
-        .composite(lines.map((l, i) => ({ input: l.input, left: Math.round((wide - l.width) / 2), top: Math.round(i * step) }))).png().toBuffer();
-    };
-    const banners = await Promise.all(art.items.map(banner));
+    const banners = await Promise.all(art.items.map((item) => banner(item, width, height)));
     if (!banners.some(Boolean)) return null;
     let y = gap;
     if (art.heading) {
