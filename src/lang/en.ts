@@ -84,10 +84,6 @@ export const en = {
   remove: '🗑 Remove',
   removeYes: '🗑 Yes, delete it',
 
-  // WhatsApp
-  replyNumber: 'Reply with a number.',
-  menuRange: 'Please reply with one number from 1 to {n}. To look for a title that is a number, write for example: movie 21',
-
   // Quality
   pickQuality: 'Which quality?',
   keepQuality: 'Use {quality} every time?',

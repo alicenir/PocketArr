@@ -5,11 +5,11 @@ import { Arr } from '../library/arr.ts';
 import { Sabnzbd } from '../library/sabnzbd.ts';
 import { SeerrLibrary } from '../library/seerr.ts';
 
-export interface Result { ok: boolean; text: string; link?: [label: string, url: string]; qr?: boolean; expired?: boolean }
+export interface Result { ok: boolean; text: string; link?: [label: string, url: string] }
 
 /** Other addresses for the tests. */
-export interface Hosts { telegram: string; discord: string; meta: string; anthropic?: string }
-export const HOSTS: Hosts = { telegram: 'https://api.telegram.org', discord: 'https://discord.com/api', meta: 'https://graph.facebook.com/v23.0' };
+export interface Hosts { telegram: string; discord: string; anthropic?: string }
+export const HOSTS: Hosts = { telegram: 'https://api.telegram.org', discord: 'https://discord.com/api' };
 
 const no = (text: string): Result => ({ ok: false, text });
 
@@ -88,24 +88,6 @@ const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts, thoro
     return { ok: true, text: `Connected as ${body.name}.`, link: ['Add it to your server', `https://discord.com/oauth2/authorize?${query}`] };
   },
 
-  async whatsapp(get, hosts) {
-    if (get('WHATSAPP_MODE') === 'cloud') {
-      if (!get('WHATSAPP_PHONE_NUMBER_ID') || !get('WHATSAPP_ACCESS_TOKEN')) return no('Fill in the phone number ID and the access token first.');
-      const { status, body } = await getJson(`${hosts.meta}/${encodeURIComponent(get('WHATSAPP_PHONE_NUMBER_ID'))}?fields=display_phone_number`, { Authorization: `Bearer ${get('WHATSAPP_ACCESS_TOKEN')}` });
-      if (status !== 200) return no(`Meta answered with error ${status}. Check the phone number ID, and whether the token has expired.`);
-      return { ok: true, text: `Meta accepts the token for ${body.display_phone_number}. Whether messages arrive depends on the webhook, so send one to be sure.` };
-    }
-    if (get('WHATSAPP_MODE') !== 'waha') return no('Choose how to connect first.');
-    if (!get('WAHA_URL') || !get('WAHA_API_KEY')) return no('Fill in the address and the key first.');
-    const { status, body } = await getJson(`${get('WAHA_URL').replace(/\/+$/, '')}/api/sessions/${encodeURIComponent(get('WAHA_SESSION') || 'default')}`, { 'X-Api-Key': get('WAHA_API_KEY') });
-    if (status === 401 || status === 403) return no('WAHA answered, but the key is wrong.');
-    if (status !== 200) return no(`WAHA answered with error ${status}. Its session may not be started yet.`);
-    if (body.status === 'WORKING') return { ok: true, text: 'Connected to the phone.' };
-    if (body.status === 'SCAN_QR_CODE') return { ok: false, text: 'Scan this code with the spare phone: WhatsApp → Linked devices → Link a device.', qr: true };
-    if (body.status === 'FAILED' || body.status === 'STOPPED') return { ok: false, text: 'The phone is not linked, and the last QR code ran out.', expired: true };
-    return no(`WAHA is busy (${String(body.status).toLowerCase()}). Try again in a moment.`);
-  },
-
   async ai(get, hosts, thorough) {
     const config = aiSettings(get, hosts);
     if ('missing' in config) return no(config.missing);
@@ -150,7 +132,7 @@ async function arr(kind: 'movie' | 'series', name: string, get: (name: string) =
   }
 }
 
-const NAMES: Record<string, string> = { telegram: 'Telegram', discord: 'Discord', whatsapp: 'WhatsApp' };
+const NAMES: Record<string, string> = { telegram: 'Telegram', discord: 'Discord' };
 
 /** Really connects, with settings that may not be saved yet. `thorough` may cost a little. */
 export async function probe(group: string, settings: Env, hosts: Hosts = HOSTS, thorough = false): Promise<Result> {

@@ -1,6 +1,6 @@
 import type { Idea } from './ai.ts';
 import type { Kind, Library, MediaItem, Quality } from '../library/types.ts';
-import { atLeast, duration, isRtl, longDate, onPoster, plain, rows, text, typed, type Context } from './context.ts';
+import { atLeast, duration, isRtl, longDate, onPoster, plain, rows, text, type Context } from './context.ts';
 import type { Qualities } from './quality.ts';
 import type { Requests } from './requests.ts';
 import type { Store } from './store.ts';
@@ -51,7 +51,7 @@ export class Cards {
   }
 
   async search(ctx: Context, kind: Kind | null, title: string): Promise<Reply> {
-    if (!title) return text(ctx.say('whatTitle', { example: typed(ctx.from, kind === 'series' ? 'series Severance' : 'movie Dune') }));
+    if (!title) return text(ctx.say('whatTitle', { example: kind === 'series' ? '/series Severance' : '/movie Dune' }));
     return this.show(ctx, title, await this.find(ctx, kind, title));
   }
 

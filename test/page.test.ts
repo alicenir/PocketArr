@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { Web } from '../src/adapters/web.ts';
 import { Store } from '../src/core/store.ts';
-import type { Env } from '../src/config.ts';
+import { readConfig, type Env } from '../src/config.ts';
 import { Page } from '../src/page/page.ts';
 import { Runtime } from '../src/runtime.ts';
 import { serve } from './fakes.ts';
@@ -15,15 +18,15 @@ const refuse = () => { throw new Error('401'); };
 
 /** Every outside service on one address. */
 async function services() {
-  const state = { waha: 'WORKING', app: 'Radarr' };
+  const state = { app: 'Radarr' };
   const server = await serve((call) => {
     const { path, headers } = call;
     if (path.endsWith('/system/status')) return headers['x-api-key'] === 'right' ? { appName: state.app, version: '6.0' } : refuse();
     if (path.endsWith('/rootfolder')) return [{ id: 1, path: '/movies' }];
     if (path.endsWith('/qualityprofile')) return [{ id: 1, name: 'HD' }];
-    if (path.endsWith('/getMe')) return path.includes(TOKEN) ? { ok: true, result: { username: 'my_bot' } } : refuse();
-    if (path.endsWith('/restart')) { state.waha = 'SCAN_QR_CODE'; return {}; }
-    if (path.startsWith('/api/sessions/')) return headers['x-api-key'] === 'right' ? { status: state.waha } : refuse();
+    if (path.endsWith('/getMe')) return path.includes(TOKEN) ? { ok: true, result: { id: 1, is_bot: true, first_name: 'B', username: 'my_bot' } } : refuse();
+    if (path.endsWith('/getUpdates')) return { ok: true, result: [] };
+    if (path.endsWith('/setMyCommands')) return { ok: true, result: true };
     return {};
   });
   cleanups.push(server.close);
@@ -33,11 +36,10 @@ async function services() {
 async function setup(env: Env = {}, options: { password?: string } = {}) {
   const outside = await services();
   const store = new Store(':memory:');
-  const web = new Web();
   const pageWeb = new Web();
   const logs: string[] = [];
-  const runtime = new Runtime(store, web, env, (line) => logs.push(line));
-  new Page(runtime, pageWeb, { ...options, log: (line) => logs.push(line), hosts: { telegram: outside.url, discord: outside.url, meta: outside.url } });
+  const runtime = new Runtime(store, env, (line) => logs.push(line), outside.url);
+  new Page(runtime, pageWeb, { ...options, log: (line) => logs.push(line), hosts: { telegram: outside.url, discord: outside.url } });
   const base = `http://127.0.0.1:${await pageWeb.start(0)}`;
   await runtime.start();
   cleanups.push(async () => { await pageWeb.stop(); await runtime.stop(); store.close(); });
@@ -92,8 +94,8 @@ describe('signing in to the page', () => {
   it('answers nothing without signing in, and nothing after signing out', async () => {
     const p = await setup({}, { password: PASSWORD });
     const closed = async () => {
-      for (const path of ['/api/status', '/api/qr']) assert.equal((await p.ask(path)).status, 401, path);
-      for (const path of ['/api/save', '/api/test', '/api/leave', '/api/new-qr']) assert.equal((await p.ask(path, { values: {} })).status, 401, path);
+      assert.equal((await p.ask('/api/status')).status, 401);
+      for (const path of ['/api/save', '/api/test', '/api/leave']) assert.equal((await p.ask(path, { values: {} })).status, 401, path);
     };
     await closed();
     await p.signIn();
@@ -117,6 +119,7 @@ describe('signing in to the page', () => {
       assert.equal(got.status, 200);
       assert.match(got.headers.get('content-security-policy')!, /default-src 'none'/);
     }
+    assert.equal((await p.ask('/health')).text, 'ok');
     assert.equal((await p.ask('/../../package.json')).status, 404);
   });
 });
@@ -125,7 +128,7 @@ describe('settings on the page', () => {
   let p: Awaited<ReturnType<typeof setup>>;
   beforeEach(async () => { p = await setup({}, { password: PASSWORD }); await p.signIn(); });
   const field = (state: any, name: string) => state.groups.flatMap((g: any) => g.fields).find((f: any) => f.name === name);
-  const waha = () => ({ WHATSAPP_MODE: 'waha', WAHA_URL: p.outside.url, WAHA_API_KEY: 'right' });
+  const telegram = () => ({ TELEGRAM_BOT_TOKEN: TOKEN });
   const radarr = () => ({ RADARR_URL: p.outside.url, RADARR_API_KEY: 'right' });
 
   it('saves step by step and starts the bot when enough is filled in', async () => {
@@ -133,7 +136,7 @@ describe('settings on the page', () => {
     assert.equal(first.saved, true);
     assert.equal(first.state.running, false);
     assert.deepEqual(first.problems, ['Fill in at least one chat app']);
-    const second = (await p.ask('/api/save', { values: waha() })).body;
+    const second = (await p.ask('/api/save', { values: telegram() })).body;
     assert.deepEqual(second.problems, []);
     assert.equal(second.state.running, true);
     const status = (await p.ask('/api/status')).body;
@@ -151,7 +154,7 @@ describe('settings on the page', () => {
   });
 
   it('keeps a working bot running when new settings are wrong', async () => {
-    await p.ask('/api/save', { values: { ...radarr(), ...waha() } });
+    await p.ask('/api/save', { values: { ...radarr(), ...telegram() } });
     const answer = (await p.ask('/api/save', { values: { RADARR_URL: 'nonsense' } })).body;
     assert.equal(answer.saved, false);
     assert.match(answer.problems[0], /^Radarr: Address must start with/);
@@ -160,7 +163,7 @@ describe('settings on the page', () => {
   });
 
   it('keeps the same admin code after a restart, so a copied one still works', async () => {
-    await p.ask('/api/save', { values: { ...radarr(), ...waha() } });
+    await p.ask('/api/save', { values: { ...radarr(), ...telegram() } });
     const code = p.runtime.adminCode();
     await p.ask('/api/save', { values: { DEFAULT_LANGUAGE: 'he' } });
     assert.equal(p.runtime.adminCode(), code);
@@ -171,15 +174,6 @@ describe('settings on the page', () => {
     assert.deepEqual(p.runtime.saved(), { ANTHROPIC_API_KEY: 'x' });
     await p.ask('/api/save', { values: { ANTHROPIC_API_KEY: null } });
     assert.deepEqual(p.runtime.saved(), {});
-  });
-
-  it('gives a new QR code when the old one ran out', async () => {
-    p.outside.state.waha = 'FAILED';
-    await p.ask('/api/save', { values: { ...radarr(), ...waha() } });
-    const find = async () => (await p.ask('/api/status')).body.services.find((s: any) => s.id === 'whatsapp');
-    assert.equal((await find()).expired, true);
-    assert.equal((await p.ask('/api/new-qr', {})).status, 200);
-    assert.equal((await find()).qr, true);
   });
 
   it('tests settings before they are saved, and explains what is wrong', async () => {
@@ -216,4 +210,32 @@ it('settings from outside win over the page', async () => {
   assert.deepEqual(p.runtime.saved(), { SONARR_URL: 'http://sonarr' });
   assert.equal(p.runtime.settings().RADARR_API_KEY, 'right');
   assert.equal(p.runtime.settings().SONARR_URL, 'http://sonarr');
+});
+
+it('forgets WhatsApp when an older database is opened', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'pocketarr-')), 'old.db');
+  const old = new Store(file);
+  // Back to how it was before.
+  old.db.exec('CREATE TABLE menus (person_id TEXT PRIMARY KEY, actions TEXT NOT NULL, updated INTEGER NOT NULL); CREATE TABLE seen_messages (id TEXT PRIMARY KEY, at INTEGER NOT NULL); PRAGMA user_version = 4;');
+  const both = old.addUser('Both', 'user');
+  old.addIdentity('telegram', '1', both, '1');
+  const boss = old.addUser('Boss', 'admin');
+  for (const [person, id] of [['2', both], ['3', boss]] as const) old.addIdentity('whatsapp' as 'telegram', person, id, person);
+  old.setSetting('config', { RADARR_URL: 'http://radarr', WHATSAPP_MODE: 'cloud', WHATSAPP_ACCESS_TOKEN: 'secret', WAHA_API_KEY: 'secret' });
+  old.setSetting('page_password', { salt: 's', hash: 'h' });
+  assert.equal(old.admins(), 1);
+  old.close();
+
+  const store = new Store(file);
+  cleanups.push(() => { store.close(); rmSync(dirname(file), { recursive: true }); });
+  assert.deepEqual(store.setting('config', {}), { RADARR_URL: 'http://radarr' });
+  assert.deepEqual(store.setting('page_password', {}), { salt: 's', hash: 'h' });
+  assert.deepEqual(store.identities(both).map((i) => i.platform), ['telegram']);
+  assert.equal(store.users().length, 2);
+  assert.equal(store.admins(), 0, 'an admin who can no longer write makes room for a new one');
+});
+
+it('starts with old WhatsApp settings from a stack that was not changed', () => {
+  const config = readConfig({ RADARR_URL: 'http://radarr', RADARR_API_KEY: 'x', TELEGRAM_BOT_TOKEN: TOKEN, WHATSAPP_MODE: 'waha', WAHA_URL: 'http://waha:3000', WAHA_API_KEY: 'x' });
+  assert.deepEqual(Object.keys(config).sort(), ['checkSeconds', 'language', 'radarr', 'telegram']);
 });

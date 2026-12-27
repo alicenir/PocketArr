@@ -16,9 +16,6 @@ export const atLeast = (user: User, role: Role): boolean => RANK[user.role] >= R
 
 export const roleKey = { admin: 'roleAdmin', mod: 'roleMod', user: 'roleUser' } as const satisfies Record<Role, Key>;
 
-/** How a command is typed: with a slash, except on WhatsApp. */
-export const typed = (from: Pick<Incoming, 'platform'>, command: string): string => (from.platform === 'whatsapp' ? command : `/${command}`);
-
 export const errorKey = (error: unknown): Key => (error instanceof LibraryError ? error.reason : 'oops');
 
 /** For words that stand alone on a button. */

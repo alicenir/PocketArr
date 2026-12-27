@@ -1,8 +1,8 @@
 # PocketArr
 
-Your media server in your pocket. Ask for movies and shows from Radarr and Sonarr in Telegram, Discord or WhatsApp.
+Your media server in your pocket. Ask for movies and shows from Radarr and Sonarr in Telegram or Discord.
 
-**Status: first version.** In use with Telegram, Radarr, Sonarr, Seerr and Claude. Discord, WhatsApp through Meta, SABnzbd and the AI services other than Claude are tested only against pretend servers so far.
+**Status: first version.** In use with Telegram, Radarr, Sonarr, Seerr and Claude. Discord, SABnzbd and the AI services other than Claude are tested only against pretend servers so far.
 
 - Pick from a list or go straight to a card with banner, rating, cast and trailer. Choose seasons and quality, and save your own default
 - Optional, with an AI (Claude, OpenAI, Gemini, OpenRouter, Ollama on your own computer, and others): describe a title you forgot, or ask for ideas such as *five great mafia movies* and pick from their posters
@@ -11,7 +11,7 @@ Your media server in your pocket. Ask for movies and shows from Radarr and Sonar
 - See everything that is downloading, with the size and time left. With SABnzbd connected, pause, resume or delete downloads
 - "Ready to watch" alerts, season by season
 - Admin approval, weekly limits, and roles for admins, moderators and members
-- One profile per person across all three apps
+- One profile per person across both apps
 - Plain sentences: *season 2 of Severance in 4K*
 - A setup page in the browser, with a test for every connection
 - English, Hebrew, Arabic, Russian and Spanish

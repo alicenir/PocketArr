@@ -1,9 +1,5 @@
-import { Cloud } from './adapters/cloud.ts';
 import { Discord } from './adapters/discord.ts';
 import { Telegram } from './adapters/telegram.ts';
-import { Waha } from './adapters/waha.ts';
-import type { Web } from './adapters/web.ts';
-import { WhatsApp } from './adapters/whatsapp.ts';
 import { ConfigError, readConfig, type Config, type Env } from './config.ts';
 import { Ai } from './core/ai.ts';
 import { Engine } from './core/engine.ts';
@@ -15,7 +11,7 @@ import { SeerrLibrary } from './library/seerr.ts';
 const CODE_LIFE = 23 * 3_600_000;
 
 interface App { start(): Promise<void>; stop(): Promise<void>; readonly problem?: string | null }
-export type AppName = 'telegram' | 'discord' | 'whatsapp';
+export type AppName = 'telegram' | 'discord';
 
 interface Running {
   engine: Engine;
@@ -28,20 +24,21 @@ interface Running {
 /** The bot itself. Can start again with other settings while the setup page stays open. */
 export class Runtime {
   readonly store: Store;
-  readonly #web: Web;
   readonly #env: Env;
   readonly #log: (message: string) => void;
+  readonly #telegramApi: string | undefined;
   #running: Running | null = null;
   #work: Promise<unknown> = Promise.resolve();
   #adminCode = { value: '', made: 0 };
   /** What has to be fixed before the bot can start. */
   problems: string[] = [];
 
-  constructor(store: Store, web: Web, env: Env, log: (message: string) => void) {
+  /** `telegramApi` is another address for the tests. */
+  constructor(store: Store, env: Env, log: (message: string) => void, telegramApi?: string) {
     this.store = store;
-    this.#web = web;
     this.#env = env;
     this.#log = log;
+    this.#telegramApi = telegramApi;
   }
 
   get isRunning(): boolean { return this.#running !== null; }
@@ -105,11 +102,10 @@ export class Runtime {
     const running: Running = { engine, watcher: engine.watchLibrary(config.checkSeconds), stopped: new AbortController(), apps: new Map(), loops: [] };
     this.#running = running;
     const log = this.#log;
-    const { telegram, discord, waha, cloud } = config;
-    if (telegram) this.#connect(running, 'telegram', () => new Telegram(engine, telegram.token, { log }));
+    const apiRoot = this.#telegramApi;
+    const { telegram, discord } = config;
+    if (telegram) this.#connect(running, 'telegram', () => new Telegram(engine, telegram.token, { log, ...(apiRoot && { apiRoot }) }));
     if (discord) this.#connect(running, 'discord', () => new Discord(engine, discord.token, { log }));
-    if (waha) this.#connect(running, 'whatsapp', () => new WhatsApp(engine, new Waha(waha, log), log));
-    if (cloud) this.#connect(running, 'whatsapp', () => new WhatsApp(engine, new Cloud(cloud, this.#web, log), log));
     const code = this.adminCode();
     if (code) log(`No admin yet. Send this code to your bot within 24 hours to become the admin: ${code}`);
   }

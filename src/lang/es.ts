@@ -80,9 +80,6 @@ export const es: Strings = {
   remove: '🗑 Quitar',
   removeYes: '🗑 Sí, borrar',
 
-  replyNumber: 'Responde con un número.',
-  menuRange: 'Responde con un solo número del 1 al {n}. Para buscar un título que es un número, escribe por ejemplo: movie 21',
-
   pickQuality: '¿Qué calidad?',
   keepQuality: '¿Usar siempre {quality}?',
   keepOnce: 'Solo esta vez',

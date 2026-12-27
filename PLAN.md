@@ -6,7 +6,7 @@ Status: all five steps below are built and tested against pretend servers. Not y
 
 ## Decided
 
-- Works with Telegram, Discord and WhatsApp.
+- Works with Telegram and Discord. WhatsApp was supported at first and removed on 2026-12-27.
 - Comes with detailed instructions for connecting each app: [docs/CONNECT.md](docs/CONNECT.md).
 - Quality can be chosen for each request, and one can be saved as the default.
 - Separate default quality for movies and for shows, set by each person.
@@ -26,23 +26,15 @@ Status: all five steps below are built and tested against pretend servers. Not y
 1. Telegram: search, season picker, quality defaults, working roles, a separate session per person, tests.
 2. "Ready to watch" alerts, admin approval, request limits.
 3. Discord: the same flow with slash commands and buttons, and one profile per person across apps.
-4. WhatsApp: the same flow with numbered replies.
+4. WhatsApp: the same flow with numbered replies. Removed later.
 5. Hebrew and other languages, plain-language requests.
 
 ### Still to do
 
-- Try it with real Telegram, Discord, WhatsApp, Radarr, Sonarr and Seerr.
+- Try it with real Discord and SABnzbd.
 - Try the Portainer files in Portainer.
 - Maybe: manage people, invites and requests on the setup page. Chat covers this today.
 - Have native speakers read the Hebrew, Arabic, Russian and Spanish texts.
-
-### WhatsApp connection
-
-Both are supported, and the person who runs PocketArr picks one.
-
-- Suggested for home use: WAHA (unofficial, QR code) on a spare number. The number could be banned, so never a main number.
-- Alternative: Meta's official Cloud API. Needs a business account and a public HTTPS address.
-  1,000 free replies a month per number, then paid (checked 2026-12-26).
 
 ## Lessons from butlarr (https://github.com/TrimVis/butlarr)
 

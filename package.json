@@ -1,7 +1,7 @@
 {
   "name": "pocketarr",
   "version": "0.1.0",
-  "description": "Ask for movies and shows from Radarr and Sonarr in Telegram, Discord or WhatsApp",
+  "description": "Ask for movies and shows from Radarr and Sonarr in Telegram or Discord",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -22,8 +22,6 @@
   },
   "devDependencies": {
     "@types/node": "^24.19.5",
-    "@types/ws": "^8.18.2",
-    "typescript": "^7.1.2",
-    "ws": "^8.23.4"
+    "typescript": "^7.1.2"
   }
 }

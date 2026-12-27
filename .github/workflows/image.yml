@@ -22,11 +22,8 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - name: Check the compose files
-        env:
-          WAHA_API_KEY: x
         run: |
           docker compose config -q
-          docker compose --profile whatsapp config -q
           for file in portainer/*.yml; do docker compose -f "$file" config -q; done
 
   image:

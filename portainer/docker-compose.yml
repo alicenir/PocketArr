@@ -11,8 +11,6 @@ services:
     ports:
       # The setup page, for devices on your home network. Never open it to the internet.
       - "${PAGE_PORT:-8485}:8485"
-      # Only for Meta's WhatsApp service, which needs a reverse proxy with HTTPS in front.
-      # - "8484:8484"
     extra_hosts:
       - "host.docker.internal:host-gateway"
 

@@ -390,7 +390,7 @@ describe('Telegram', () => {
     assert.match(String(sent('sendPhoto').at(-1)!.body), /pocketarr\.jpg[\s\S]*"text":"Refresh"|"text":"Refresh"[\s\S]*pocketarr\.jpg/);
 
     const live = w.engine.outbox.live.get('telegram')!;
-    const target = { personId: '42', chatId: null, lastSeen: 0, group: false };
+    const target = { personId: '42', chatId: null, group: false };
     const list = (await w.engine.downloads.all(false))!;
     const view = w.engine.downloads.started({ lang: 'en', say: speak('en') }, list, false);
     const message = await live.send(target, view);

@@ -80,9 +80,6 @@ export const he: Strings = {
   remove: '🗑 הסרה',
   removeYes: '🗑 כן, למחוק',
 
-  replyNumber: 'ענו עם מספר.',
-  menuRange: 'ענו עם מספר אחד בין 1 ל-{n}. כדי לחפש שם שהוא מספר, כתבו למשל: movie 21',
-
   pickQuality: 'באיזו איכות?',
   keepQuality: 'להשתמש ב-{quality} תמיד?',
   keepOnce: 'רק הפעם',

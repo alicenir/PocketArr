@@ -8,7 +8,6 @@ export interface Target {
   personId: string;
   /** Their private chat, or a group when `group` is true. */
   chatId: string | null;
-  lastSeen: number;
   group: boolean;
 }
 /** Sends one message. Throws when it can't be delivered. */
@@ -62,10 +61,10 @@ export class Outbox {
     const origin = from ? (JSON.parse(from) as { platform: Platform; chatId: string | null }) : null;
     // The app they asked in first, then the one they used last.
     const people = this.#store.identities(userId).sort((a, b) => Number(b.platform === origin?.platform) - Number(a.platform === origin?.platform));
-    const tries: [Platform, Target][] = people.map((p) => [p.platform, { personId: p.person_id, chatId: p.chat_id, lastSeen: p.last_seen, group: false }]);
+    const tries: [Platform, Target][] = people.map((p) => [p.platform, { personId: p.person_id, chatId: p.chat_id, group: false }]);
     const here = people.find((p) => p.platform === origin?.platform);
     // Can't write to them privately? Then answer in the group where they asked.
-    if (origin?.chatId && here) tries.push([origin.platform, { personId: here.person_id, chatId: origin.chatId, lastSeen: here.last_seen, group: true }]);
+    if (origin?.chatId && here) tries.push([origin.platform, { personId: here.person_id, chatId: origin.chatId, group: true }]);
     return tries;
   }
 

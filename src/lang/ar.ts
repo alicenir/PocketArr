@@ -80,9 +80,6 @@ export const ar: Strings = {
   remove: '🗑 إزالة',
   removeYes: '🗑 نعم، احذفه',
 
-  replyNumber: 'أجب برقم.',
-  menuRange: 'أجب برقم واحد من 1 إلى {n}. للبحث عن عنوان هو رقم، اكتب مثلا: movie 21',
-
   pickQuality: 'أي جودة؟',
   keepQuality: 'هل تستخدم {quality} دائما؟',
   keepOnce: 'هذه المرة فقط',

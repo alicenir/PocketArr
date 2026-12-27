@@ -30,8 +30,6 @@ const server = (id: string, title: string, port: number, help: string): Group =>
     ],
   };
 };
-const waha: Field['when'] = ['WHATSAPP_MODE', 'waha'];
-const cloud: Field['when'] = ['WHATSAPP_MODE', 'cloud'];
 
 /** The settings of one AI company, shown when it is chosen. */
 const ai = (id: VendorId, hint?: string, address?: string): Field[] => {
@@ -56,20 +54,6 @@ export const GROUPS: Group[] = [
   {
     id: 'discord', title: 'Discord', section: 'chat', canTest: true, help: 'For friends who share a Discord server. Free, about five minutes.', steps: STEPS.discord!,
     fields: [{ name: 'DISCORD_BOT_TOKEN', label: 'Bot token', secret: true }],
-  },
-  {
-    id: 'whatsapp', title: 'WhatsApp', section: 'chat', canTest: true, help: 'Needs a second phone number. People answer with numbers instead of buttons.',
-    fields: [
-      { name: 'WHATSAPP_MODE', label: 'Connect with', options: [['', 'Not used'], ['waha', 'QR code (WAHA)'], ['cloud', "Meta's official service"]], steps: { waha: STEPS.waha!, cloud: STEPS.cloud! } },
-      { name: 'WAHA_URL', label: 'WAHA address', placeholder: 'http://waha:3000', when: waha },
-      { name: 'WAHA_API_KEY', label: 'WAHA key', secret: true, hint: 'The same key that WAHA was started with.', when: waha },
-      { name: 'WHATSAPP_PHONE_NUMBER_ID', label: 'Phone number ID', when: cloud },
-      { name: 'WHATSAPP_ACCESS_TOKEN', label: 'Access token', secret: true, when: cloud },
-      { name: 'WHATSAPP_APP_SECRET', label: 'App secret', secret: true, when: cloud },
-      { name: 'WHATSAPP_VERIFY_TOKEN', label: 'Verify token', secret: true, hint: 'A long random text you make up. Enter the same one at Meta.', when: cloud },
-      { name: 'WHATSAPP_TEMPLATE', label: 'Message template', hint: 'Optional. For alerts more than 24 hours after someone last wrote.', when: cloud },
-      { name: 'WHATSAPP_TEMPLATE_LANGUAGE', label: 'Template language', placeholder: 'en', when: cloud },
-    ],
   },
   {
     id: 'language', title: 'Language', section: 'more', canTest: false, help: 'What the bot speaks at first. People can choose their own.',

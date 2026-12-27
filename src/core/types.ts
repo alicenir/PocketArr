@@ -1,6 +1,6 @@
 import type { Kind, MediaItem } from '../library/types.ts';
 
-export type Platform = 'telegram' | 'discord' | 'whatsapp';
+export type Platform = 'telegram' | 'discord';
 export type Role = 'admin' | 'mod' | 'user';
 
 export interface User {

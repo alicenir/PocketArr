@@ -45,22 +45,6 @@ export const STEPS: Record<string, string[]> = {
     'Press **Add it to your server** next to the result, pick your server and approve.',
     'In your server, type `/`. PocketArr\'s commands are in the list. If not, restart Discord.',
   ],
-  waha: [
-    '**Use a spare phone number, never your own.** The number you link becomes the bot, so you can\'t message it from the same phone. WhatsApp can also ban numbers used this way.',
-    'WAHA is the helper program that links to WhatsApp. In Portainer, install PocketArr with the file `portainer/docker-compose.whatsapp.yml`. The fields below are then already filled in.',
-    'Without Portainer, follow the [guide](https://github.com/alicenir/PocketArr/blob/main/docs/CONNECT.md#whatsapp-option-a-qr-code-suggested-for-home-use) to switch WAHA on.',
-    'When a QR code appears here, open WhatsApp on the **spare** phone, go to **Linked devices** and tap **Link a device**. Then scan the code.',
-    'From your own phone, write to the spare number.',
-  ],
-  cloud: [
-    'This needs a Facebook account, a phone number for the bot, and a public HTTPS address that leads to port 8484 of PocketArr. The [guide](https://github.com/alicenir/PocketArr/blob/main/docs/CONNECT.md#whatsapp-option-b-metas-official-service) explains each part.',
-    'In the [App Dashboard](https://developers.facebook.com/apps), press **Create App** and choose **Connect with customers through WhatsApp**.',
-    'On **API Setup**, copy the **Phone number ID**.',
-    'In [Business Settings](https://business.facebook.com/latest/settings), open **System users**, add one, give it your app and WhatsApp account, and press **Generate token**. The token on API Setup itself expires quickly.',
-    'In the App Dashboard, open **App settings → Basic** and copy the **App secret**.',
-    'Make up a long random text as the **verify token**. Fill everything in below, then press **Test and save**.',
-    'On WhatsApp\'s **Configuration** page at Meta, enter `https://your-address/webhooks/whatsapp` and the same verify token. Subscribe to **messages**.',
-  ],
   claude: [
     'You don\'t need any of this. The bot already understands titles and sentences like “season 2 of Severance in 4K”.',
     'Open the [Claude Console](https://platform.claude.com), create an API key and paste it below. ' + COSTS,

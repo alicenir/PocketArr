@@ -6,7 +6,7 @@ const MAX_BODY = 1_000_000;
 export interface WebRequest { method: string; query: URLSearchParams; headers: IncomingMessage['headers']; body: Buffer }
 export interface WebResponse { status: number; text?: string | Buffer; type?: string; headers?: Record<string, string> }
 
-/** A small web server. One serves WhatsApp's official service and health checks, another the setup page. */
+/** A small web server. One answers health checks, another serves the setup page. */
 export class Web {
   readonly routes = new Map<string, (request: WebRequest) => WebResponse | Promise<WebResponse>>([['/health', () => ({ status: 200, text: 'ok' })]]);
   readonly #server = createServer((request, response) => { this.#handle(request, response); });

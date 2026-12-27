@@ -65,7 +65,7 @@ function follow(facts, draw) {
   let last;
   const update = () => {
     const now = JSON.stringify(facts() ?? null);
-    if (now === last && !now.includes('"qr":true')) return;
+    if (now === last) return;
     last = now;
     box.replaceChildren(...[draw()].flat().filter(Boolean));
   };
@@ -128,28 +128,11 @@ function chip(g) {
   if (!isFilledIn(g)) return el('span', { className: 'chip' }, 'Not set up');
   if (!service) return el('span', { className: 'chip' }, 'Checking…');
   if (service.waiting) return el('span', { className: 'chip' }, 'Connecting…');
-  return el('span', { className: `chip ${service.ok ? 'good' : 'bad'}` }, service.ok ? '✓ Connected' : service.qr || service.expired ? 'Link the phone' : '✗ Problem');
+  return el('span', { className: `chip ${service.ok ? 'good' : 'bad'}` }, service.ok ? '✓ Connected' : '✗ Problem');
 }
 
-/** How a service is doing, with a QR code to scan when it needs one. */
-function answerOf(s) {
-  const parts = [el('p', { className: s.ok ? 'good' : s.waiting ? 'quiet' : s.qr ? '' : 'bad' }, s.text, s.link && ' ', s.link && outside(s.link))];
-  if (s.qr) parts.push(el('img', { className: 'qr', alt: 'QR code to scan with WhatsApp', src: `/api/qr?${Date.now()}` }));
-  if (s.expired) {
-    const button = el('button', {
-      type: 'button',
-      onclick: async () => {
-        button.disabled = true;
-        button.textContent = 'Getting a code…';
-        const { error } = await call('/api/new-qr', {});
-        if (error) { button.disabled = false; button.textContent = 'Try again'; button.after(el('p', { className: 'bad' }, error)); }
-        else setTimeout(look, 4000);
-      },
-    }, 'Get a new QR code');
-    parts.push(button);
-  }
-  return parts;
-}
+/** How a service is doing. */
+const answerOf = (s) => el('p', { className: s.ok ? 'good' : s.waiting ? 'quiet' : 'bad' }, s.text, s.link && ' ', s.link && outside(s.link));
 
 /** Steps, fields and buttons for one service. `saved` runs after a successful save. */
 function serviceForm(g, saved) {
@@ -237,11 +220,11 @@ function serviceForm(g, saved) {
   }
   const testAndSave = () => busy(async () => {
     const changes = values();
-    if (g.canTest && controls.get('WHATSAPP_MODE')?.control.value !== '') {
+    if (g.canTest) {
       say('quiet', 'Testing…');
       const r = await call('/api/test', { group: g.id, values: changes });
       if (r.left) return;
-      if (!r.ok && !r.qr && !r.expired) {
+      if (!r.ok) {
         say('bad', r.error ?? r.text);
         if (!r.error && Object.keys(changes).length) result.append(el('button', { type: 'button', className: 'link', onclick: () => busy(() => save(changes)) }, 'Save anyway'));
         return;
@@ -265,15 +248,14 @@ function serviceForm(g, saved) {
     follow(() => isFilledIn(g) && serviceOf(g.id), () => {
       const s = isFilledIn(g) && serviceOf(g.id);
       return s && el('div', { className: 'now' }, el('strong', {}, 'Right now'), answerOf(s));
-    }),
-    g.id === 'whatsapp' && g.fields[0].fixed && el('p', { className: 'hint' }, 'Not using WhatsApp? In Portainer, change the stack to the file portainer/docker-compose.yml. Your other settings stay.'));
+    }));
 }
 
 function serviceCard(g, open, saved) {
   const body = el('div', { className: 'body' });
   const card = el('details', { className: 'card', open, id: `s-${g.id}` },
     el('summary', {}, badge(g), el('span', { className: 'name' }, el('strong', {}, g.title), el('span', { className: 'quiet' }, g.help)),
-      g.id !== 'language' && follow(() => [isFilledIn(g), serviceOf(g.id)?.ok, serviceOf(g.id)?.waiting, serviceOf(g.id)?.qr, serviceOf(g.id)?.expired], () => chip(g))),
+      g.id !== 'language' && follow(() => [isFilledIn(g), serviceOf(g.id)?.ok, serviceOf(g.id)?.waiting], () => chip(g))),
     body);
   const fill = () => { if (card.open && !body.firstChild) body.append(serviceForm(g, saved)); };
   card.addEventListener('toggle', fill);
@@ -296,7 +278,7 @@ function show(view) {
   if (view === 'home') return showHome(page);
   const text = {
     server: ['Servers', 'Where your movies and shows come from. You need at least one of these.'],
-    chat: ['Chat apps', 'Where people talk to the bot. One is enough, and you can use all three.'],
+    chat: ['Chat apps', 'Where people talk to the bot. One is enough, and you can use both.'],
     more: ['Extras', 'You can leave these alone.'],
   }[view];
   const wanted = new URLSearchParams(location.hash.split('?')[1]).get('open');
@@ -345,7 +327,7 @@ function showHome(page) {
       ];
     }),
     el('h2', {}, 'What you can send the bot'),
-    el('div', { className: 'card' }, talkTable(), el('p', { className: 'hint' }, 'On WhatsApp, leave out the slash. ', outside(['All commands and help', GUIDE]))));
+    el('div', { className: 'card' }, talkTable(), el('p', { className: 'hint' }, outside(['All commands and help', GUIDE]))));
 }
 
 // Quick start
@@ -379,7 +361,7 @@ function showStart() {
     const chats = inSection('chat');
     picked ??= chats.find((g) => isFilledIn(g))?.id ?? null;
     const g = chats.find((x) => x.id === picked);
-    page.append(el('h1', {}, 'Choose a chat app'), el('p', { className: 'lead' }, 'Not sure? Take Telegram. You can add the others later.'),
+    page.append(el('h1', {}, 'Choose a chat app'), el('p', { className: 'lead' }, 'Not sure? Take Telegram. You can add the other one later.'),
       el('div', { className: 'pick' }, chats.map((x) => el('button', { type: 'button', className: 'card', 'aria-pressed': String(x.id === picked), onclick: () => { picked = x.id; showStart(); } },
         badge(x), el('strong', {}, x.title), el('span', { className: 'quiet' }, x.help), isFilledIn(x) && el('span', { className: 'chip good' }, '✓ Filled in')))),
       g ? el('section', { className: 'card' }, el('h2', {}, `Set up ${g.title}`), serviceForm(g, again)) : '');
@@ -392,7 +374,7 @@ function showStart() {
         const uses = (id) => status.services.some((s) => s.id === id);
         return [
           el('ol', { className: 'card steps' },
-            el('li', {}, uses('whatsapp') && !uses('telegram') && !uses('discord') ? 'From your own phone, open a chat with the spare number.' : 'Open a private chat with your bot.', openBots()),
+            el('li', {}, 'Open a private chat with your bot.', openBots()),
             uses('telegram') && el('li', {}, 'In Telegram, press ', el('strong', {}, 'Start'), '. The bot asks for a code.'),
             el('li', {}, 'Send this code', uses('discord') && [' (in Discord, write ', el('code', {}, '/join'), ' before it)'], ':', el('div', {}, el('code', { className: 'big' }, status.adminCode))),
             el('li', {}, 'The bot welcomes you, and this page notices by itself.')),

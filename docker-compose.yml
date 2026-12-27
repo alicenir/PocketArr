@@ -1,5 +1,5 @@
 # This file is enough to start: the setup page on port 8485 asks for the rest. See README.md.
-# For Portainer, use the files in the portainer folder.
+# For Portainer, use portainer/docker-compose.yml.
 services:
   pocketarr:
     image: ghcr.io/alicenir/pocketarr:latest
@@ -10,29 +10,10 @@ services:
     volumes:
       - pocketarr:/data
     ports:
-      # Only this computer can reach it. Meta's WhatsApp service needs a reverse proxy with HTTPS in front.
-      - "127.0.0.1:8484:8484"
-      # The setup page. To open it from other devices at home, remove 127.0.0.1: here.
+      # The setup page. Only this computer can open it. To open it from other devices at home, remove 127.0.0.1: here.
       - "127.0.0.1:8485:8485"
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
-  # WhatsApp by QR code. Starts only with COMPOSE_PROFILES=whatsapp in .env.
-  waha:
-    image: ${WAHA_IMAGE:-devlikeapro/waha:latest}
-    profiles: [whatsapp]
-    restart: unless-stopped
-    environment:
-      WAHA_API_KEY: ${WAHA_API_KEY:-}
-      # The setup page shows the QR code, so WAHA's own page can stay off.
-      WAHA_DASHBOARD_ENABLED: "False"
-      WHATSAPP_SWAGGER_ENABLED: "False"
-      WHATSAPP_START_SESSION: default
-      WAHA_PRINT_QR: "False"
-    volumes:
-      # Holds the link to the phone. Anyone who has it can use that WhatsApp number.
-      - waha:/app/.sessions
-
 volumes:
   pocketarr:
-  waha:

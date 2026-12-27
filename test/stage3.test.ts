@@ -145,7 +145,7 @@ describe('Discord', () => {
     assert.deepEqual(m.allowedMentions, { parse: [] });
   });
 
-  it('lets a person link WhatsApp or Telegram only when it has no profile yet', async () => {
+  it('lets a person link Telegram only when it has no profile yet', async () => {
     const code = /\n\n(\w{8})$/.exec(await w.admin.send('/link'))![1]!;
     const taken = await command('8', 'join', { code });
     assert.match(taken.body.content, /already has a profile/);

@@ -1,20 +1,18 @@
-# Connecting Telegram, Discord and WhatsApp
+# Connecting Telegram and Discord
 
-> The steps on Telegram, Discord, Meta and WAHA follow their own documentation (checked 2026-12-26).
-> They have not been tried with real accounts yet, so a button may be named a little differently.
+> The steps on Telegram and Discord follow their own documentation (checked 2026-12-26).
+> Those for Discord have not been tried with a real account yet, so a button may be named a little differently.
 
 - [Part 1](#part-1-for-the-person-who-runs-pocketarr) is for the one person who runs PocketArr. It is done once.
 - [Part 2](#part-2-for-everyone-else) is for family and friends. It takes about a minute.
 
-You can connect one app, two, or all three.
+You can connect one app or both.
 
-| | Telegram | Discord | WhatsApp (QR code) | WhatsApp (official) |
-|---|---|---|---|---|
-| Difficulty | Easy | Easy | Medium | Hard |
-| Cost | Free | Free | Free, but needs a spare number | 1,000 free replies a month, then paid |
-| Buttons | Yes | Yes | No, people reply with a number | No, people reply with a number |
-| Public web address needed | No | No | No | Yes, with HTTPS |
-| Risk | None known | None known | WhatsApp may ban the number | None known |
+| | Telegram | Discord |
+|---|---|---|
+| Difficulty | Easy | Easy |
+| Cost | Free | Free |
+| Good for | Family and friends, one by one | Friends who share a Discord server |
 
 **Not sure? Start with Telegram.**
 
@@ -70,97 +68,13 @@ You need a Discord server where you have the **Manage Server** permission. Creat
 7. On the setup page, paste the token under **Discord**. Press **Test and save**.
 8. In your server, type `/`. PocketArr's commands should be in the list.
 
-## WhatsApp, option A: QR code (suggested for home use)
-
-This uses [WAHA](https://waha.devlike.pro), a free program that runs beside PocketArr and links to WhatsApp the way
-WhatsApp Web does.
-
-> **Read this first.** WAHA is not made or approved by WhatsApp, and WhatsApp can ban numbers that use such tools.
-> **Use a spare number, never your own.** Keep it to people who know you and expect the messages.
-
-**You need** a spare phone number that can receive an SMS or call, a phone with WhatsApp registered to that number,
-and [Docker](https://docs.docker.com/get-docker/).
-
-WAHA is already part of PocketArr's `docker-compose.yml`. You only switch it on.
-In Portainer, use the WhatsApp file from the [Portainer steps](PORTAINER.md) and go on at step 4.
-
-1. Make up a long random text for the key. This makes one for you:
-
-   ```powershell
-   [guid]::NewGuid().ToString('N')
-   ```
-
-2. Make a file named `.env` next to `docker-compose.yml`, or add to the one you have:
-
-   ```
-   COMPOSE_PROFILES=whatsapp
-   WHATSAPP_MODE=waha
-   WAHA_URL=http://waha:3000
-   WAHA_API_KEY=your-random-text
-   ```
-
-   On a Raspberry Pi or another ARM computer, also add `WAHA_IMAGE=devlikeapro/waha:arm`.
-
-3. Start it. The first time takes a while, because WAHA is a large download:
-
-   ```powershell
-   docker compose up -d
-   ```
-
-4. Open the setup page. **Overview** shows a QR code. If it says the last code ran out, press **Get a new QR code**.
-5. On the spare phone, open WhatsApp and find **Linked devices** (Android: three-dot menu; iPhone: Settings).
-   Tap **Link a device** and scan the code.
-6. After a moment, the page says that the phone is connected. From your own phone, send your admin code to the spare number.
-   It should answer.
-
-The bot stays silent to people without a code, so friends who write to that number by mistake don't get a robot.
-It also ignores groups.
-
-Keep WhatsApp installed and signed in on the spare phone. If the bot goes quiet, look at the setup page first:
-if the phone isn't linked, repeat steps 4 and 5.
-
-## WhatsApp, option B: Meta's official service
-
-This follows WhatsApp's rules, but takes more work. Pick it if a ban would be a real problem.
-
-**You need** a Facebook account, a phone number for the bot, and a public **HTTPS** address that reaches PocketArr.
-
-1. Register at [Meta for Developers](https://developers.facebook.com/async/registration/).
-2. In the [App Dashboard](https://developers.facebook.com/apps), press **Create App**. Enter a name and email, choose
-   **Connect with customers through WhatsApp**, then choose or create a business portfolio and finish.
-3. Press **Start using the API**. On **API Setup**, connect or create a WhatsApp Business account.
-4. Send yourself the test message from that page and reply to it. Add your own number under **From** when the test works.
-   Copy the **Phone number ID**.
-5. The token on that page expires quickly, so make a longer one. In
-   [Business Settings](https://business.facebook.com/latest/settings), open **System users** and add one. Press
-   **Assign assets** and give it full control of your app and WhatsApp account. Then press **Generate token** with the
-   permissions `business_management`, `whatsapp_business_messaging` and `whatsapp_business_management`.
-   A 60-day token stops working after 60 days, so set a reminder to replace it.
-6. In the App Dashboard, open **App settings**, then **Basic**, and copy the **App secret**. PocketArr uses it to check that
-   messages really come from Meta.
-7. On the setup page, open **WhatsApp** and choose **Meta's official service**. Fill in the phone number ID, access token and
-   app secret, and make up a long random text for the verify token. Press **Test and save**.
-8. PocketArr listens for Meta on port 8484 of this computer only, so point your HTTPS address (a reverse proxy or tunnel)
-   at `http://localhost:8484`. Only the path `/webhooks/whatsapp` has to be public. Never do this for port 8485, the setup page.
-9. In the app's WhatsApp **Configuration** page, set the webhook address to
-   `https://your-address/webhooks/whatsapp`, enter the same random text as the verify token, and subscribe to **messages**.
-10. Send your admin code to the bot's number. It should answer.
-
-**Costs:** each number gets 1,000 free replies a month. After that Meta charges per message, and stops delivering
-if there is no payment method. A "ready to watch" alert sent more than 24 hours after the person last wrote
-needs a message template approved by Meta, and is charged. Create one with a single variable, for example `News from PocketArr: {{1}}.`,
-and put its name and language on the setup page. Without a template, such an alert goes
-to the person's other apps, or is dropped after about 10 tries. See [Meta's prices](https://developers.facebook.com/documentation/business-messaging/whatsapp/pricing).
-
 ## Inviting people
 
 1. As the admin, send the bot `/invite Dana`. You get a code that works once, within 7 days.
    For a moderator or another admin, write `/invite Dana mod` or `/invite Dana admin`.
-2. Send Dana the code, the bot's link or number, and [Part 2](#part-2-for-everyone-else).
+2. Send Dana the code, the bot's link, and [Part 2](#part-2-for-everyone-else).
 
 ## Running it day to day
-
-On WhatsApp, leave out the slash.
 
 | Command | What it does | Who |
 |---|---|---|
@@ -216,13 +130,6 @@ You need an **invite code** from the person who runs the server. It works once a
 
 To get alerts, allow direct messages from that server's members in its privacy settings.
 
-## WhatsApp
-
-1. Save the bot's number in your contacts, for example as *Movies*.
-2. Send it your code.
-3. Try it: `movie Dune` or `series Severance`. There's no slash.
-4. If you get a numbered list, reply with the number you want.
-
 ## In your own words
 
 In a private chat you can simply write what you want: *season 2 of Severance in 4K*, or *תוריד לי את הסרט Dune*.
@@ -235,11 +142,11 @@ If a title isn't found in your language, try its English name.
 - The first time you add something, you're asked which quality you want.
 - Choose **Make default** and you won't be asked again. Movies and shows each have their own default.
 - For one title only, tap the quality under **Request Movie** before you add it.
-- To change your default later, send `/quality` (on WhatsApp, `quality`).
+- To change your default later, send `/quality`.
 
 ## Using more than one app
 
-Send `/link` in the app you already use (on WhatsApp, `link`). You get a code. Send that code to the bot in the other app.
+Send `/link` in the app you already use. You get a code. Send that code to the bot in the other app.
 Your defaults and requests are then the same in both.
 
 The other app must not have a profile yet. If it does, ask the admin to remove that one first.
@@ -269,7 +176,4 @@ Change it with `/language`.
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |
 | Discord: no alerts | Allow direct messages from server members |
-| WhatsApp: no answer at all | You need to send your invite code first |
-| WhatsApp QR code: it stopped answering | Open the setup page and scan the code again if the phone isn't linked |
-| WhatsApp official: it stopped answering | The token may have expired, or the free replies are used up with no payment method |
 | "This code isn't valid" | Codes work once. Ask for a new one |

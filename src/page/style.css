@@ -52,7 +52,6 @@ main { max-width: 56rem; margin: 0 auto; padding: 2rem 1rem 4rem; }
 .badge.sabnzbd { background: #ffb300; color: #1c2027; }
 .badge.telegram { background: #1a7bb5; }
 .badge.discord { background: #5461db; }
-.badge.whatsapp { background: #14804a; }
 .chip { flex: none; font-size: .875rem; color: var(--quiet); white-space: nowrap; }
 .chip.good { color: var(--good); }
 .chip.bad { color: var(--bad); }
@@ -102,7 +101,6 @@ button:disabled { opacity: .55; cursor: default; }
 .list li + li { border-top: 1px solid var(--line); }
 .list li > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .list button { margin-top: .5rem; }
-.qr { display: block; width: min(17rem, 100%); margin-top: .75rem; padding: .5rem; background: #fff; border-radius: 6px; }
 .admin { border-left: 4px solid var(--accent); }
 .admin .row { margin-top: .75rem; }
 .big { display: inline-block; margin-top: .5rem; padding: .375rem .75rem; font-size: 1.5rem; font-weight: 700; letter-spacing: .1em; user-select: all; }

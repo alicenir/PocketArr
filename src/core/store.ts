@@ -38,6 +38,15 @@ const MIGRATIONS = [
   `CREATE TABLE progress (
      request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id),
      message TEXT, shown TEXT NOT NULL, missing INTEGER, PRIMARY KEY (request_id, user_id));`,
+  // WhatsApp is no longer supported. Forget its links and keys.
+  `DROP TABLE menus;
+   DROP TABLE seen_messages;
+   DELETE FROM identities WHERE platform = 'whatsapp';
+   DELETE FROM sessions WHERE platform = 'whatsapp';
+   UPDATE settings SET value = json_remove(value,
+     '$.WHATSAPP_MODE', '$.WAHA_URL', '$.WAHA_API_KEY', '$.WAHA_SESSION',
+     '$.WHATSAPP_PHONE_NUMBER_ID', '$.WHATSAPP_ACCESS_TOKEN', '$.WHATSAPP_VERIFY_TOKEN', '$.WHATSAPP_APP_SECRET',
+     '$.WHATSAPP_TEMPLATE', '$.WHATSAPP_TEMPLATE_LANGUAGE') WHERE key = 'config';`,
 ];
 
 export interface Code { role: Role | null; name: string | null; user_id: number | null }
@@ -94,7 +103,8 @@ export class Store {
   }
 
   users(): User[] { return this.all<User>('SELECT id, name, role, lang FROM users WHERE removed = 0 ORDER BY name COLLATE NOCASE'); }
-  admins(): number { return this.one<{ n: number }>(`SELECT COUNT(*) n FROM users WHERE role = 'admin' AND removed = 0`)!.n; }
+  /** Only those who can still write to the bot. */
+  admins(): number { return this.one<{ n: number }>(`SELECT COUNT(*) n FROM users WHERE role = 'admin' AND removed = 0 AND id IN (SELECT user_id FROM identities)`)!.n; }
 
   identities(userId: number): Identity[] {
     return this.all<Identity>('SELECT platform, person_id, chat_id, last_seen FROM identities WHERE user_id = ? ORDER BY last_seen DESC', userId);

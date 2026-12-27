@@ -3,7 +3,7 @@ import type { Library } from '../library/types.ts';
 import type { Sabnzbd } from '../library/sabnzbd.ts';
 import type { Ai } from './ai.ts';
 import { Cards, isExactly } from './cards.ts';
-import { atLeast, errorKey, roleKey, rows, text, typed, type Context } from './context.ts';
+import { atLeast, errorKey, roleKey, rows, text, type Context } from './context.ts';
 import { Downloads } from './downloads.ts';
 import { Outbox } from './outbox.ts';
 import { Progress } from './progress.ts';
@@ -117,10 +117,7 @@ export class Engine {
     if (from.action) return { notice: say('needCode') };
     if (!from.isPrivate) return command ? text(say('privateOnly')) : null;
     const code = words.replace(/^\/?(start|join)(?=\s|$)/i, '').replace(/[\s-]/g, '').toUpperCase();
-    if (!CODE.test(code)) {
-      // On WhatsApp strangers may be friends of the number's owner who know nothing about a bot.
-      return from.platform === 'whatsapp' ? null : text(say('needCode'));
-    }
+    if (!CODE.test(code)) return text(say('needCode'));
     return this.#useCode(from, code, say);
   }
 
@@ -237,8 +234,8 @@ export class Engine {
     return reply ?? { notice: ctx.say('noMoreIdeas') };
   }
 
-  #helpText({ from, user, say }: Context): string {
-    const names = Object.fromEntries((Object.keys(COMMANDS) as Command[]).map((c) => [c, typed(from, c)]));
+  #helpText({ user, say }: Context): string {
+    const names = Object.fromEntries((Object.keys(COMMANDS) as Command[]).map((c) => [c, `/${c}`]));
     return say('help', names) + (this.#ai ? say('helpIdeas') : '') + (atLeast(user, 'mod') ? say('helpMod', names) : '') + (atLeast(user, 'admin') ? say('helpAdmin', names) : '');
   }
 
@@ -266,12 +263,12 @@ export class Engine {
 
   // People
 
-  #invite({ say, from }: Context, rest: string): Reply {
+  #invite({ say }: Context, rest: string): Reply {
     const words = rest.split(/\s+/).filter(Boolean);
     const last = words.at(-1)?.toLowerCase();
     const role: Role = words.length > 1 && (last === 'admin' || last === 'mod') ? last : 'user';
     const name = (role === 'user' ? words : words.slice(0, -1)).join(' ').slice(0, 40);
-    if (!name) return text(say('inviteNeedsName', { example: typed(from, 'invite Dana') }));
+    if (!name) return text(say('inviteNeedsName', { example: '/invite Dana' }));
     const code = this.store.addCode({ role, name, hours: 24 * 7 });
     const link = this.inviteLink?.(code);
     return text(say('invite', { name, role: say(roleKey[role]), code }) + (link ? `\nTelegram: ${link}` : ''));
@@ -285,7 +282,7 @@ export class Engine {
       const buttons = this.store.users().map((u) => ({ label: `${u.name} · ${say(roleKey[u.role])}`, action: `p:${u.id}` }));
       return { view: { text: say('peopleTitle'), buttons: rows(buttons.slice(0, 90), 1) } };
     }
-    const lastAdmin = person.role === 'admin' && this.store.admins() === 1;
+    const lastAdmin = person.role === 'admin' && this.store.admins() === 1 && this.store.identities(person.id).length > 0;
     if (verb === 'role' && (arg === 'admin' || arg === 'mod' || arg === 'user')) {
       if (lastAdmin && arg !== 'admin') return { notice: say('lastAdmin') };
       this.store.setRole(person.id, arg);
@@ -304,7 +301,7 @@ export class Engine {
         },
       };
     }
-    const names: Record<Platform, string> = { telegram: 'Telegram', discord: 'Discord', whatsapp: 'WhatsApp' };
+    const names: Record<Platform, string> = { telegram: 'Telegram', discord: 'Discord' };
     const apps = this.store.identities(person.id).map((i) => names[i.platform]).join(', ');
     const others = (['user', 'mod', 'admin'] as const).filter((r) => r !== person.role);
     return {

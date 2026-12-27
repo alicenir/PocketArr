@@ -65,8 +65,6 @@ export class Page {
       this.#checked.clear();
       return json({ saved, problems: problems.map(readable), state: this.#state() });
     }));
-    web.routes.set('/api/qr', (r) => this.#inside(r, 'GET', () => this.#qr()));
-    web.routes.set('/api/new-qr', (r) => this.#inside(r, 'POST', () => this.#newQr()));
   }
 
   // Signing in
@@ -159,7 +157,6 @@ export class Page {
   }
 
   #isUsed(group: Group, settings: Env): boolean {
-    if (group.id === 'whatsapp') return !!settings.WHATSAPP_MODE;
     if (group.id === 'ai') return !('missing' in readAi((name) => settings[name]?.trim() || undefined));
     return group.fields.some((f) => f.secret && !!settings[f.name]);
   }
@@ -184,24 +181,5 @@ export class Page {
     const result = probe(group, this.#runtime.settings(), this.#hosts);
     this.#checked.set(group, { at: Date.now(), key, result });
     return result;
-  }
-
-  #waha(path: (session: string) => string, method = 'GET'): Promise<Response | null> {
-    const { WAHA_URL: url, WAHA_API_KEY: key, WAHA_SESSION: session } = this.#runtime.settings();
-    if (!url || !key) return Promise.resolve(null);
-    return fetch(url.replace(/\/+$/, '') + path(encodeURIComponent(session?.trim() || 'default')), { method, headers: { 'X-Api-Key': key, Accept: 'image/png' }, signal: AbortSignal.timeout(20_000) }).catch(() => null);
-  }
-
-  /** WAHA stops making codes after a few minutes. Starting its session again gives new ones. */
-  async #newQr(): Promise<WebResponse> {
-    const response = await this.#waha((session) => `/api/sessions/${session}/restart`, 'POST');
-    this.#checked.delete('whatsapp');
-    return response?.ok ? json({}) : json({ error: 'WAHA did not start again. Look at its log.' }, 502);
-  }
-
-  async #qr(): Promise<WebResponse> {
-    const response = await this.#waha((session) => `/api/${session}/auth/qr`);
-    if (!response?.ok || !response.headers.get('content-type')?.startsWith('image/png')) return { status: 404, headers: SAFE };
-    return { status: 200, text: Buffer.from(await response.arrayBuffer()), type: 'image/png', headers: SAFE };
   }
 }

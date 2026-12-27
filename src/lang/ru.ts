@@ -80,9 +80,6 @@ export const ru: Strings = {
   remove: '🗑 Удалить',
   removeYes: '🗑 Да, удалить',
 
-  replyNumber: 'Ответьте номером.',
-  menuRange: 'Ответьте одним числом от 1 до {n}. Если название состоит из цифр, напишите, например: movie 21',
-
   pickQuality: 'Какое качество?',
   keepQuality: 'Всегда использовать {quality}?',
   keepOnce: 'Только в этот раз',
