@@ -48,6 +48,8 @@ export const es: Strings = {
   trailer: '▶ Tráiler',
   ideas: "Algunas ideas. Toca una para ver más:",
   noIdeas: "No encontré títulos para eso. Prueba a decirlo de otra manera.",
+  moreIdeas: '🎲 Otras ideas',
+  noMoreIdeas: 'No tengo más ideas para eso. Prueba a decirlo de otra manera.',
   backToList: "📋 Volver a la lista",
   movie: 'Película',
   series: 'Serie',
@@ -131,6 +133,7 @@ export const es: Strings = {
   approvalOn: 'Activar aprobación',
   approvalOff: 'Desactivar aprobación',
 
+  downloadStarted: 'La descarga ha empezado',
   queueTitle: 'Descargando ahora',
   queueEmpty: 'No se está descargando nada.',
   queueNone: 'No puedo ver las descargas de este servidor.',
@@ -146,6 +149,7 @@ export const es: Strings = {
   allPaused: 'SABnzbd está en pausa.',
   resumeAll: '▶️ Reanudar SABnzbd',
   sabnzbdDown: 'SABnzbd no responde, así que ahora no se pueden cambiar las descargas.',
+  changeDownload: 'Pausar o eliminar una descarga',
   refresh: '🔄 Actualizar',
 
   notAllowed: 'No puedes hacer eso.',

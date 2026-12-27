@@ -48,6 +48,8 @@ export const ru: Strings = {
   trailer: '▶ Трейлер',
   ideas: "Несколько идей. Нажмите, чтобы узнать больше:",
   noIdeas: "Не удалось найти подходящие названия. Попробуйте сказать иначе.",
+  moreIdeas: '🎲 Другие идеи',
+  noMoreIdeas: 'Других идей пока нет. Попробуйте сказать иначе.',
   backToList: "📋 Назад к списку",
   movie: 'Фильм',
   series: 'Сериал',
@@ -131,6 +133,7 @@ export const ru: Strings = {
   approvalOn: 'Включить одобрение',
   approvalOff: 'Выключить одобрение',
 
+  downloadStarted: 'Загрузка началась',
   queueTitle: 'Сейчас скачивается',
   queueEmpty: 'Ничего не скачивается.',
   queueNone: 'На этом сервере я не вижу загрузок.',
@@ -146,6 +149,7 @@ export const ru: Strings = {
   allPaused: 'SABnzbd на паузе.',
   resumeAll: '▶️ Продолжить SABnzbd',
   sabnzbdDown: 'SABnzbd не отвечает, поэтому сейчас нельзя управлять загрузками.',
+  changeDownload: 'Приостановить или удалить загрузку',
   refresh: '🔄 Обновить',
 
   notAllowed: 'У вас нет прав на это.',

@@ -186,9 +186,9 @@ describe('the optional AI', () => {
     const idea = (title: string, year: number, kind = 'movie') => ({ title, year, kind });
     answer = () => said({ ...nothing, intent: 'suggest', quality: '4K', ideas: [idea('Dune', 1984), idea('Made Up', 1999), idea("Ocean's Eleven", 2001), idea('Dune', 1984), idea('Severance', 2022, 'series')] });
     await w.admin.send('give me five best heist movies list');
-    assert.deepEqual(w.admin.labels(), ['🎬 Dune (1984)', "🎬 Ocean's Eleven (2001)", '📺 Severance (2022)', '✖ Cancel']);
+    assert.deepEqual(w.admin.labels(), ['🎬 Dune (1984)', "🎬 Ocean's Eleven (2001)", '📺 Severance (2022)', '🎲 Other ideas', '✖ Cancel']);
     assert.equal(w.admin.view!.posters!.length, 3);
-    assert.deepEqual(w.admin.view!.buttons!.flat().map((b) => b.number), [1, 2, 3, undefined]);
+    assert.deepEqual(w.admin.view!.buttons!.flat().map((b) => b.number), [1, 2, 3, undefined, undefined]);
     await w.admin.press("Ocean's Eleven");
     assert.match(w.admin.view!.text, /A heist/);
     assert.ok(w.admin.labels().includes('🎞 Ultra-HD 2160p'));
@@ -207,6 +207,25 @@ describe('the optional AI', () => {
     await w.admin.press('Severance');
     await w.admin.press('Get it');
     assert.equal(w.sonarr.state.series.length, 1);
+  });
+
+  it('finds other ideas for the same wish, without the ones they have seen', async () => {
+    const idea = (title: string, year: number) => ({ title, year, kind: 'movie' });
+    answer = () => said({ ...nothing, intent: 'suggest', heading: 'Sand', ideas: [idea('Dune', 2021)] });
+    await w.admin.send('something with sand');
+    const art = w.admin.view!.art!;
+    assert.ok(art.kind === 'ideas');
+    assert.deepEqual([art.heading, art.items.map((i) => [i.title, i.note])], ['Sand', [['Dune', '2021 · Science Fiction']]]);
+    assert.deepEqual(art.instead.buttons!.flat().map((b) => b.label), ['1', 'Other ideas', 'Cancel']);
+    const more = w.admin.actionOf('Other ideas');
+    // A model may repeat itself anyway.
+    answer = () => said({ ...nothing, intent: 'suggest', heading: 'Sand', ideas: [idea('Dune', 2021), idea('Dune', 1984)] });
+    await w.admin.act(more);
+    assert.deepEqual(w.admin.labels(), ['🎬 Dune (1984)', '🎲 Other ideas', '✖ Cancel']);
+    assert.match(api.calls.at(-1)!.body.messages[0].content, /^something with sand\n\n\(Already seen: Dune \(2021\)\)$/);
+    assert.match(await w.admin.press('Other ideas'), /no other ideas/);
+    const dana = await w.join('Dana');
+    assert.match(await dana.act(more), /too old/);
   });
 
   it('keeps approval for suggestions, and says so when no idea exists', async () => {

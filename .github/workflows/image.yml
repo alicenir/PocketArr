@@ -57,13 +57,18 @@ jobs:
           docker logs test
           exit 1
 
-      - name: Check that it can draw the picture of posters
+      - name: Check that it can draw pictures, with letters
         run: |
           docker run --rm pocketarr:test node --input-type=module -e "
             import sharp from 'sharp';
             import { draw } from './src/adapters/collage.ts';
+            import { draw as screen } from './src/adapters/drawing.ts';
             const poster = await sharp({ create: { width: 9, height: 9, channels: 3, background: '#0a0' } }).jpeg().toBuffer();
             if (!(await draw(['a', 'b'], async () => poster))) process.exit(1);
+            // Without its font this would stay dark.
+            const made = await screen({ kind: 'queue', rtl: true, instead: {}, heading: 'יורד עכשיו', items: [] });
+            const { channels } = await sharp(made).stats();
+            if (channels[0].max < 200) process.exit(1);
           "
 
       # Pull requests stop here. Only main and version tags are published.

@@ -6,6 +6,7 @@ import { Cards, isExactly } from './cards.ts';
 import { atLeast, errorKey, roleKey, rows, text, typed, type Context } from './context.ts';
 import { Downloads } from './downloads.ts';
 import { Outbox } from './outbox.ts';
+import { Progress } from './progress.ts';
 import { Qualities } from './quality.ts';
 import { Requests } from './requests.ts';
 import { Serial } from './serial.ts';
@@ -16,6 +17,7 @@ import type { Incoming, Platform, Reply, Role } from './types.ts';
 const CODE = /^[A-Z0-9]{8}$/;
 const HOUR = 3_600_000;
 const MAX_WRONG_CODES = 5;
+const PROGRESS_SECONDS = 15;
 
 export type Command =
   | 'start' | 'help' | 'movie' | 'series' | 'ask' | 'requests' | 'quality' | 'queue' | 'link' | 'language'
@@ -55,6 +57,7 @@ export class Engine {
   readonly outbox: Outbox;
   readonly requests: Requests;
   readonly downloads: Downloads;
+  readonly progress: Progress;
   /** Makes a link that joins with one tap, for apps that have one. */
   inviteLink: ((code: string) => string) | undefined;
   readonly defaultLanguage: string;
@@ -73,6 +76,7 @@ export class Engine {
     this.outbox = new Outbox(store, this.#log);
     this.requests = new Requests(store, library, this.outbox, this.defaultLanguage, this.#log);
     this.downloads = new Downloads(library, options.sabnzbd, this.#log);
+    this.progress = new Progress(store, this.downloads, this.outbox, this.defaultLanguage, this.#log);
     this.cards = new Cards(store, library, this.qualities, this.requests);
   }
 
@@ -166,7 +170,7 @@ export class Engine {
 
     const smart = await this.#ai?.understand(ctx.user.id, words);
     if (smart && 'talk' in smart) return this.#command(ctx, smart.talk, '');
-    if (smart && 'ideas' in smart) return (await cards.suggest(ctx, smart.ideas, smart.quality)) ?? text(ctx.say('noIdeas'));
+    if (smart && 'ideas' in smart) return (await cards.suggest(ctx, smart.ideas, smart.quality, { words, heading: smart.heading, seen: [] })) ?? text(ctx.say('noIdeas'));
     for (const meaning of smart ? [smart, understand(words)] : [understand(words)]) {
       const items = await cards.find(ctx, meaning.kind, meaning.title);
       if (items.length) return cards.show(ctx, meaning.title, items, meaning);
@@ -210,7 +214,7 @@ export class Engine {
   async #action(ctx: Context, action: string): Promise<Reply> {
     const [area, ...rest] = action.split(':');
     switch (area) {
-      case 's': return this.cards.action(ctx, rest);
+      case 's': return rest[1] === 'more' ? this.#moreIdeas(ctx, rest[0]!) : this.cards.action(ctx, rest);
       case 'dq': return this.qualities.defaultAction(ctx, rest);
       case 'aq': return this.qualities.permissionAction(ctx, rest);
       case 'p': return this.#people(ctx, rest);
@@ -223,26 +227,41 @@ export class Engine {
     return { notice: ctx.say('expired') };
   }
 
+  /** Asks again for the same wish, without the titles they have seen. */
+  async #moreIdeas(ctx: Context, id: string): Promise<Reply> {
+    const session = this.cards.own(ctx, id);
+    if (!session?.wish) return { notice: ctx.say('expired') };
+    const { wish } = session;
+    const smart = await this.#ai?.understand(ctx.user.id, wish.words, wish.seen);
+    const reply = smart && 'ideas' in smart ? await this.cards.suggest(ctx, smart.ideas, smart.quality, { ...wish, heading: wish.heading || smart.heading }) : null;
+    return reply ?? { notice: ctx.say('noMoreIdeas') };
+  }
+
   #helpText({ from, user, say }: Context): string {
     const names = Object.fromEntries((Object.keys(COMMANDS) as Command[]).map((c) => [c, typed(from, c)]));
     return say('help', names) + (this.#ai ? say('helpIdeas') : '') + (atLeast(user, 'mod') ? say('helpMod', names) : '') + (atLeast(user, 'admin') ? say('helpAdmin', names) : '');
   }
 
-  /** Checks for new arrivals now and then until `stop` is called. */
+  /** Checks for new arrivals and started downloads now and then until `stop` is called. */
   watchLibrary(seconds: number): { stop(): void } {
+    const arrivals = this.#repeat(seconds, 'new arrivals', async () => { await this.requests.check(); await this.outbox.flush(); });
+    const progress = this.#repeat(PROGRESS_SECONDS, 'started downloads', () => this.progress.check());
+    return { stop: () => { arrivals(); progress(); } };
+  }
+
+  #repeat(seconds: number, what: string, work: () => Promise<void>): () => void {
     let timer: NodeJS.Timeout;
     let stopped = false;
     const round = async () => {
       try {
-        await this.requests.check();
-        await this.outbox.flush();
+        await work();
       } catch (error) {
-        this.#log(`Checking for new arrivals failed: ${(error as Error).message}`);
+        this.#log(`Checking for ${what} failed: ${(error as Error).message}`);
       }
       if (!stopped) timer = setTimeout(round, seconds * 1000);
     };
     timer = setTimeout(round, 5000);
-    return { stop: () => { stopped = true; clearTimeout(timer); } };
+    return () => { stopped = true; clearTimeout(timer); };
   }
 
   // People

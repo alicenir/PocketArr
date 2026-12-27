@@ -51,6 +51,8 @@ export const en = {
   trailer: '▶ Trailer',
   ideas: "A few ideas. Tap one to see more:",
   noIdeas: "I couldn't find titles for that. Try saying it another way.",
+  moreIdeas: '🎲 Other ideas',
+  noMoreIdeas: 'I have no other ideas for that. Try saying it another way.',
   backToList: "📋 Back to the list",
   movie: 'Movie',
   series: 'Show',
@@ -141,6 +143,7 @@ export const en = {
   approvalOff: 'Turn approval off',
 
   // Queue
+  downloadStarted: 'Download started',
   queueTitle: 'Downloading now',
   queueEmpty: 'Nothing is downloading.',
   queueNone: "I can't see the downloads on this server.",
@@ -156,6 +159,7 @@ export const en = {
   allPaused: 'SABnzbd is paused.',
   resumeAll: '▶️ Resume SABnzbd',
   sabnzbdDown: "SABnzbd isn't answering, so downloads can't be changed right now.",
+  changeDownload: 'Pause or delete a download',
   refresh: '🔄 Refresh',
 
   // Admin

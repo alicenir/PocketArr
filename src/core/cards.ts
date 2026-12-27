@@ -1,6 +1,6 @@
 import type { Idea } from './ai.ts';
 import type { Kind, Library, MediaItem, Quality } from '../library/types.ts';
-import { atLeast, duration, onPoster, rows, text, typed, type Context } from './context.ts';
+import { atLeast, duration, isRtl, onPoster, plain, rows, text, typed, type Context } from './context.ts';
 import type { Qualities } from './quality.ts';
 import type { Requests } from './requests.ts';
 import type { Store } from './store.ts';
@@ -71,7 +71,7 @@ export class Cards {
   }
 
   /** Looks up every idea, so that only titles that can really be added are shown. null when there are none. */
-  async suggest(ctx: Context, ideas: Idea[], named: string | null): Promise<Reply | null> {
+  async suggest(ctx: Context, ideas: Idea[], named: string | null, wish?: NonNullable<Session['wish']>): Promise<Reply | null> {
     const kinds = this.#library.kinds();
     const looked = await Promise.allSettled(ideas.filter((i) => kinds.includes(i.kind)).map(async (idea) => {
       const list = await this.#library.search(idea.kind, idea.title, ctx.lang);
@@ -79,17 +79,24 @@ export class Cards {
       return list.find((x) => sameTitle(x.title, idea.title) && (!idea.year || Math.abs((x.year ?? 0) - idea.year) <= 1)) ?? list.find((x) => idea.year && x.year === idea.year);
     }));
     const found = new Map<string, MediaItem>();
-    for (const one of looked) if (one.status === 'fulfilled' && one.value) found.set(`${one.value.kind}:${one.value.key}`, one.value);
+    const seen = new Set(wish?.seen);
+    for (const one of looked) if (one.status === 'fulfilled' && one.value && !seen.has(titleOf(one.value))) found.set(`${one.value.kind}:${one.value.key}`, one.value);
     if (!found.size) {
       const failed = looked.find((one) => one.status === 'rejected');
       if (failed) throw failed.reason;
       return null;
     }
-    const session: Session = { items: [...found.values()], index: 0, menu: 'list', quality: null, seasons: null, page: 0, adding: false, list: true, named };
+    const session: Session = { items: [...found.values()], index: 0, menu: 'list', quality: null, seasons: null, page: 0, adding: false, list: true, named, ...(wish ? { wish: { ...wish, seen: [...wish.seen, ...[...found.values()].map(titleOf)].slice(-50) } } : {}) };
     return { view: this.#listView(ctx, this.#store.addSession(ctx.from.platform, ctx.from.personId, session), session) };
   }
 
-  #listView({ say }: Context, id: string, session: Session, page = 0): View {
+  /** Their own search, if it is still there. */
+  own({ from }: Context, id: string): Session | null {
+    const found = this.#store.session(id);
+    return found && found.platform === from.platform && found.person_id === from.personId ? found.session : null;
+  }
+
+  #listView({ say, lang }: Context, id: string, session: Session, page = 0): View {
     const size = pageSize(session);
     const pages = Math.ceil(session.items.length / size);
     const at = Math.min(Math.max(page, 0), pages - 1);
@@ -99,14 +106,26 @@ export class Cards {
     const turn: Button[] = [];
     if (at > 0) turn.push({ label: say('previous'), action: `s:${id}:list:${at - 1}` });
     if (at < pages - 1) turn.push({ label: say('next'), action: `s:${id}:list:${at + 1}` });
+    const leave: Button[] = [...(session.wish ? [{ label: say('moreIdeas'), action: `s:${id}:more` }] : []), { label: say('cancel'), action: `s:${id}:x` }];
+    const go = (i: number) => `s:${id}:go:${first + i}`;
+    const note = (item: MediaItem) => [item.year, item.available ? plain(say('inLibraryReady')) : item.inLibrary ? plain(say('statusApproved')) : item.kind === 'series' ? say('series') : item.genres?.[0]].filter(Boolean).join(' · ');
     return {
+      ...(session.list ? {
+        art: {
+          kind: 'ideas' as const,
+          rtl: isRtl(lang),
+          heading: session.wish?.heading ?? '',
+          items: shown.map((item) => ({ title: item.title, note: note(item), poster: item.poster })),
+          instead: { text: '', buttons: [...rows(shown.map((_, i) => ({ label: String(i + 1), action: go(i) })), 5), ...(turn.length ? [turn] : []), leave.map((b) => ({ ...b, label: plain(b.label) }))] },
+        },
+      } : {}),
       text: session.list ? say('ideas') : say('pickOne', { title: session.query ?? '' }),
       // Coming back from a card to search results only changes the words, so nothing jumps.
       ...(session.list ? { posters: shown.map((item) => item.poster) } : session.opened ? { photo: session.items[session.index]!.poster, samePhoto: true } : {}),
       buttons: [
-        ...shown.map((item, i) => [{ ...(session.list ? { number: i + 1 } : {}), label: `${item.available ? '✅' : item.inLibrary ? '⏳' : item.kind === 'movie' ? '🎬' : '📺'} ${titleOf(item)}`, action: `s:${id}:go:${first + i}` }]),
+        ...shown.map((item, i) => [{ ...(session.list ? { number: i + 1 } : {}), label: `${item.available ? '✅' : item.inLibrary ? '⏳' : item.kind === 'movie' ? '🎬' : '📺'} ${titleOf(item)}`, action: go(i) }]),
         ...(turn.length ? [turn] : []),
-        [{ label: say('cancel'), action: `s:${id}:x` }],
+        leave,
       ],
     };
   }
@@ -327,7 +346,30 @@ export class Cards {
       item.imdbId && { label: 'IMDb', url: `https://www.imdb.com/title/${encodeURIComponent(item.imdbId)}/` },
       item.tmdbId && { label: 'TMDB', url: `https://www.themoviedb.org/${item.kind === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` },
     ].filter((link) => !!link);
-    return { title: titleOf(item), text: [facts, state].filter(Boolean).join('\n'), details: item.overview, links, photo: item.poster, buttons };
+    const words = (row: Button[]) => row.map((b) => ({ ...b, label: plain(b.label) }));
+    const [first, second, ...rest] = buttons;
+    const trailer = item.trailer ? [{ label: plain(say('trailer')), url: item.trailer }] : [];
+    const art: View['art'] = {
+      kind: 'title',
+      rtl: isRtl(lang),
+      title: item.title,
+      poster: item.poster,
+      facts: [item.year, item.kind === 'series' && say('series'), item.genres?.slice(0, 2).join(', ')].filter(Boolean).join(' · '),
+      rating: item.rating ? item.rating.toFixed(1) : '',
+      length: item.runtime ? duration(item.runtime, lang) : '',
+      instead: {
+        title: '',
+        text: state,
+        links: links.filter((link) => link.url !== item.trailer),
+        // One choice fits next to the main button.
+        buttons: [
+          ...(!item.inLibrary && second?.length === 1 && rest.length ? [words([...first!, ...second])] : [first!, second!].filter((row) => row !== leave).map(words)),
+          ...rest.filter((row) => row !== leave).map(words),
+          words([...trailer, ...leave]),
+        ],
+      },
+    };
+    return { art, title: titleOf(item), text: [facts, state].filter(Boolean).join('\n'), details: item.overview, links, photo: item.poster, buttons };
   }
 }
 

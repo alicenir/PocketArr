@@ -30,6 +30,12 @@ export const text = (value: string): Reply => ({ view: { text: value } });
 export const onPoster = (reply: Reply, poster: string | null | undefined): Reply =>
   reply.view && poster ? { ...reply, view: { ...reply.view, photo: poster, samePhoto: true } } : reply;
 
+/** Hebrew and Arabic start on the right. */
+export const isRtl = (lang: string): boolean => lang === 'he' || lang === 'ar';
+
+/** A label without the emoji in front. */
+export const plain = (label: string): string => label.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
+
 /** Buttons in rows of `size`. */
 export function rows<T>(items: T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));

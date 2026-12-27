@@ -1,12 +1,16 @@
 import type { Sabnzbd, SabnzbdQueue } from '../library/sabnzbd.ts';
 import { percentDone } from '../library/arr.ts';
 import type { Library, QueueItem } from '../library/types.ts';
-import { atLeast, duration, fileSize, text, type Context } from './context.ts';
-import type { Button, Reply } from './types.ts';
+import { atLeast, duration, fileSize, isRtl, plain, text, type Context } from './context.ts';
+import type { Art, Button, Reply, View } from './types.ts';
 
 const SHOWN = 15;
+/** More would make the picture too small to read. The rest is written below it. */
+const DRAWN = 6;
 /** Radarr and Sonarr look at SABnzbd only now and then, so they go on listing a deleted download for a while. */
 const FORGET_AFTER = 5 * 60_000;
+
+type Words = Pick<Context, 'say' | 'lang'>;
 
 /** A download, with what SABnzbd can still change about it. */
 interface Download extends QueueItem { active: string[]; paused: boolean }
@@ -37,8 +41,8 @@ export class Downloads {
     this.#log = log;
   }
 
-  async #load({ user }: Context, fresh = false): Promise<{ list: Download[] | null; sab: SabnzbdQueue | null; down: boolean }> {
-    const mayChange = !!this.#sabnzbd && atLeast(user, 'mod');
+  async #load(mayAsk: boolean, fresh = false): Promise<{ list: Download[] | null; sab: SabnzbdQueue | null; down: boolean }> {
+    const mayChange = !!this.#sabnzbd && mayAsk;
     const [queue, sab] = await Promise.all([
       this.#library.queue(fresh),
       this.#sabnzbd?.queue().catch((error: Error) => { this.#log(error.message); return null; }) ?? null,
@@ -51,19 +55,56 @@ export class Downloads {
     return { list: list ?? null, sab: mayChange ? sab : null, down: mayChange && !sab };
   }
 
-  #name({ say }: Context, q: QueueItem): string {
+  /** For the bot itself, not for one person. */
+  async all(fresh: boolean): Promise<Download[] | null> { return (await this.#load(true, fresh)).list; }
+
+  /** The message that a download started. It is changed as the download goes on. */
+  started(ctx: Words, list: Download[], mayChange: boolean): View {
+    const heading = ctx.say('downloadStarted');
+    const buttons: Button[][] = mayChange && list.some((q) => q.active.length) ? [[{ label: ctx.say('changeDownload'), action: 'dl:new' }]] : [];
+    return {
+      art: this.#art(ctx, list.slice(0, DRAWN), { title: '', text: '' }, heading),
+      title: heading,
+      text: list.slice(0, DRAWN).map((q) => this.#lines(ctx, q)).join('\n\n'),
+      buttons,
+    };
+  }
+
+  #name({ say }: Words, q: QueueItem): string {
     return `${q.title}${q.season === undefined ? '' : ` · ${q.season === 0 ? say('specials') : say('season', { n: q.season })}`}`;
   }
 
-  #lines(ctx: Context, q: Download): string {
+  #lines(ctx: Words, q: Download): string {
     const { say, lang } = ctx;
     const done = Math.floor(q.percent / 10);
     return [
       `${q.kind === 'movie' ? '🎬' : '📺'} ${this.#name(ctx, q)}`,
       `${'🟩'.repeat(done)}${'⬜'.repeat(10 - done)} ${q.percent}%`,
-      q.size > 0 && `💾 ${q.left > 0 ? say('sizeLeft', { left: fileSize(q.left, lang), size: fileSize(q.size, lang) }) : fileSize(q.size, lang)}`,
+      q.size > 0 && `💾 ${this.#size(ctx, q)}`,
       q.paused ? `⏸ ${say('paused')}` : q.minutesLeft && `⏱ ${say('timeLeft', { time: duration(q.minutesLeft, lang) })}`,
     ].filter(Boolean).join('\n');
+  }
+
+  #art(ctx: Words, list: Download[], instead: Art['instead'], heading = ctx.say('queueTitle')): Art {
+    const { say, lang } = ctx;
+    return {
+      kind: 'queue',
+      rtl: isRtl(lang),
+      heading,
+      items: list.map((q) => ({
+        title: this.#name(ctx, q),
+        poster: q.poster,
+        percent: q.percent,
+        paused: q.paused,
+        notes: [this.#size(ctx, q), q.paused ? say('paused') : q.minutesLeft && say('timeLeft', { time: duration(q.minutesLeft, lang) })].filter((note) => !!note) as string[],
+      })),
+      instead,
+    };
+  }
+
+  #size({ say, lang }: Words, q: QueueItem): string {
+    if (!q.size) return '';
+    return q.left > 0 ? say('sizeLeft', { left: fileSize(q.left, lang), size: fileSize(q.size, lang) }) : fileSize(q.size, lang);
   }
 
   #controls({ say }: Context, q: Download): Button[] {
@@ -74,28 +115,43 @@ export class Downloads {
     ];
   }
 
+  #open(ctx: Context, q: Download): Button[] {
+    return [{ label: `${q.paused ? '⏸' : q.kind === 'movie' ? '🎬' : '📺'} ${this.#name(ctx, q)}`, action: `dl:open:${q.active[0]}` }];
+  }
+
   /** `news` is said first, for example what was just deleted. */
   async show(ctx: Context, news?: string, fresh = false): Promise<Reply> {
     const { say } = ctx;
-    const { list, sab, down } = await this.#load(ctx, fresh);
+    const { list, sab, down } = await this.#load(atLeast(ctx.user, 'mod'), fresh);
     if (!list) return text(say('queueNone'));
     const shown = list.slice(0, SHOWN);
     const active = shown.filter((q) => q.active.length);
+    const notes = [news, sab?.paused && `⏸ ${say('allPaused')}`, down && `⚠️ ${say('sabnzbdDown')}`];
     const lines = [
-      news,
-      sab?.paused && `⏸ ${say('allPaused')}`,
-      down && `⚠️ ${say('sabnzbdDown')}`,
+      ...notes,
       ...(shown.length ? shown.map((q) => this.#lines(ctx, q)) : [say('queueEmpty')]),
     ].filter(Boolean);
     if (!shown.length && lines.length === 1) return text(lines[0] as string);
+    const all: Button[][] = sab?.paused ? [[{ label: say('resumeAll'), action: 'dl:all' }]] : [];
+    const refresh: Button = { label: say('refresh'), action: 'queue' };
+    const instead = {
+      title: '',
+      text: [...notes, ...shown.slice(DRAWN).map((q) => this.#lines(ctx, q))].filter(Boolean).join('\n\n'),
+      buttons: [
+        [{ ...refresh, label: plain(refresh.label), tone: 'main' as const }],
+        ...(active.length === 1 ? [this.#controls(ctx, active[0]!).map((b) => ({ ...b, label: plain(b.label) }))] : active.length ? [[{ label: say('changeDownload'), action: 'dl:pick' }]] : []),
+        ...all,
+      ],
+    };
     return {
       view: {
+        ...(shown.length ? { art: this.#art(ctx, shown.slice(0, DRAWN), instead) } : {}),
         title: say('queueTitle'),
         text: lines.join('\n\n'),
         buttons: [
-          ...(active.length === 1 ? [this.#controls(ctx, active[0]!)] : active.map((q) => [{ label: `${q.paused ? '⏸' : q.kind === 'movie' ? '🎬' : '📺'} ${this.#name(ctx, q)}`, action: `dl:open:${q.active[0]}` }])),
-          ...(sab?.paused ? [[{ label: say('resumeAll'), action: 'dl:all' }]] : []),
-          [{ label: say('refresh'), action: 'queue' }],
+          ...(active.length === 1 ? [this.#controls(ctx, active[0]!)] : active.map((q) => this.#open(ctx, q))),
+          ...all,
+          [refresh],
         ],
       },
     };
@@ -105,19 +161,25 @@ export class Downloads {
     const { say } = ctx;
     if (!atLeast(ctx.user, 'mod')) return { notice: say('notAllowed') };
     if (!this.#sabnzbd) return this.show(ctx);
+    if (verb === 'new') return { ...(await this.show(ctx)), fresh: true };
     if (verb === 'all') {
       await this.#sabnzbd.resumeAll();
       return this.show(ctx);
     }
 
     // Only what Radarr or Sonarr asked for. SABnzbd may have other downloads that are nobody's business here.
-    const { list, down } = await this.#load(ctx);
+    const { list, down } = await this.#load(true);
     if (down) return { notice: say('sabnzbdDown') };
     const active = (list ?? []).filter((q) => q.active.length);
+    if (verb === 'pick' && active.length) return { view: { text: say('changeDownload'), samePhoto: true, buttons: [...active.map((d) => this.#open(ctx, d)), [{ label: say('back'), action: 'queue' }]] } };
     const q = active.find((d) => d.active.includes(id ?? ''));
     if (!q) return this.show(ctx, say('downloadGone'));
     const title = this.#name(ctx, q);
-    const card = (d: Download): Reply => ({ view: { title: say('queueTitle'), text: this.#lines(ctx, d), buttons: [this.#controls(ctx, d), [{ label: say('back'), action: 'queue' }]] } });
+    const card = (d: Download): Reply => {
+      const buttons = [this.#controls(ctx, d), [{ label: say('back'), action: 'queue' }]];
+      const instead = { title: '', text: '', buttons: buttons.map((row) => row.map((b) => ({ ...b, label: plain(b.label) }))) };
+      return { view: { art: this.#art(ctx, [d], instead), title: say('queueTitle'), text: this.#lines(ctx, d), buttons } };
+    };
     switch (verb) {
       case 'pause':
       case 'resume':
@@ -127,6 +189,7 @@ export class Downloads {
         return {
           view: {
             text: say('deleteDownloadSure', { title }),
+            samePhoto: true,
             buttons: [[{ label: say('removeYes'), action: `dl:dely:${id}`, tone: 'danger' }, { label: say('back'), action: 'queue' }]],
           },
         };

@@ -34,8 +34,10 @@ interface ArrItem {
   [key: string]: unknown;
 }
 interface ArrQueue {
-  records: { downloadId?: string; title?: string; size?: number; sizeleft?: number; timeleft?: string; movie?: { title: string }; series?: { title: string }; seasonNumber?: number }[];
+  records: { downloadId?: string; title?: string; size?: number; sizeleft?: number; timeleft?: string; movie?: ArrItem; series?: ArrItem; seasonNumber?: number }[];
 }
+
+const posterOf = (images?: ArrImage[]) => images?.find((i) => i.coverType === 'poster')?.remoteUrl;
 
 function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
   const seasons = (raw.seasons ?? []).map((s) => {
@@ -50,7 +52,7 @@ function toItem(kind: Kind, raw: ArrItem, complete: boolean): MediaItem {
     year: raw.year || undefined,
     runtime: raw.runtime || undefined,
     overview: raw.overview ?? '',
-    poster: raw.remotePoster || raw.images?.find((i) => i.coverType === 'poster')?.remoteUrl,
+    poster: raw.remotePoster || posterOf(raw.images),
     tmdbId: raw.tmdbId || undefined,
     imdbId: raw.imdbId || undefined,
     rating: raw.ratings?.imdb?.value || raw.ratings?.tmdb?.value || raw.ratings?.value || undefined,
@@ -215,12 +217,16 @@ export class Arr {
     const groups = Map.groupBy(downloads, (r) => `${r.movie?.title ?? r.series?.title ?? r.title} ${r.seasonNumber}`);
     return [...groups.values()].map((group) => {
       const first = group[0]!;
+      const about = first.movie ?? first.series;
       const size = group.reduce((sum, r) => sum + (r.size ?? 0), 0);
       const left = group.reduce((sum, r) => sum + (r.sizeleft ?? 0), 0);
       return {
         kind: this.kind,
-        title: first.movie?.title ?? first.series?.title ?? first.title ?? '?',
+        title: about?.title ?? first.title ?? '?',
+        key: about?.[this.#idName],
+        tmdbId: about?.tmdbId,
         season: first.seasonNumber,
+        poster: posterOf(about?.images),
         percent: percentDone(size, left),
         ids: group.flatMap((r) => r.downloadId ?? []),
         parts: group.map((r) => ({ id: r.downloadId, size: r.size ?? 0, left: Math.max(r.sizeleft ?? 0, 0) })),

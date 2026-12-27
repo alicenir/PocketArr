@@ -6,6 +6,7 @@ import { Telegram, toHtml } from '../src/adapters/telegram.ts';
 import { readConfig } from '../src/config.ts';
 import { ArrLibrary } from '../src/library/arr.ts';
 import { SeerrLibrary } from '../src/library/seerr.ts';
+import { speak } from '../src/lang/index.ts';
 import { Person, serve, world } from './fakes.ts';
 
 type World = Awaited<ReturnType<typeof world>>;
@@ -248,13 +249,13 @@ describe('searching and adding', () => {
     assert.match(await w.admin.press('Refresh'), /Dune/);
   });
   it('shows a season once, however many episodes and downloads it has', async () => {
-    const pack = { downloadId: 'a', size: 1000 * 1024 ** 2, sizeleft: 500 * 1024 ** 2, timeleft: '02:04:30', series: { title: 'Severance' }, seasonNumber: 2 };
+    const pack = { downloadId: 'a', size: 1000 * 1024 ** 2, sizeleft: 500 * 1024 ** 2, timeleft: '02:04:30', series: { title: 'Severance', tvdbId: 371980, tmdbId: 95396, images: [{ coverType: 'fanart', remoteUrl: 'f' }, { coverType: 'poster', remoteUrl: 'p' }] }, seasonNumber: 2 };
     const server = await serve(() => ({ records: [pack, pack, pack, { ...pack, downloadId: 'b', sizeleft: 0, timeleft: '00:00:00' }, { ...pack, downloadId: 'c', seasonNumber: 3, timeleft: '1.03:00:00' }, { series: { title: 'Dark' }, seasonNumber: 1 }] }));
     const library = new ArrLibrary(undefined, { url: server.url, apiKey: 'k' });
     assert.deepEqual(await library.queue(), [
-      { kind: 'series', title: 'Severance', season: 2, percent: 75, ids: ['a', 'b'], parts: [{ id: 'a', size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2 }, { id: 'b', size: 1000 * 1024 ** 2, left: 0 }], size: 2000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 125 },
-      { kind: 'series', title: 'Severance', season: 3, percent: 50, ids: ['c'], parts: [{ id: 'c', size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2 }], size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 1620 },
-      { kind: 'series', title: 'Dark', season: 1, percent: 0, ids: [], parts: [{ id: undefined, size: 0, left: 0 }], size: 0, left: 0, minutesLeft: undefined },
+      { kind: 'series', title: 'Severance', key: 371980, tmdbId: 95396, season: 2, poster: 'p', percent: 75, ids: ['a', 'b'], parts: [{ id: 'a', size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2 }, { id: 'b', size: 1000 * 1024 ** 2, left: 0 }], size: 2000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 125 },
+      { kind: 'series', title: 'Severance', key: 371980, tmdbId: 95396, season: 3, poster: 'p', percent: 50, ids: ['c'], parts: [{ id: 'c', size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2 }], size: 1000 * 1024 ** 2, left: 500 * 1024 ** 2, minutesLeft: 1620 },
+      { kind: 'series', title: 'Dark', key: undefined, tmdbId: undefined, season: 1, poster: undefined, percent: 0, ids: [], parts: [{ id: undefined, size: 0, left: 0 }], size: 0, left: 0, minutesLeft: undefined },
     ]);
     const own = await world({ library });
     const shown = await own.admin.send('/queue');
@@ -347,7 +348,7 @@ describe('Telegram', () => {
     assert.match(long, /…<\/blockquote>\n\n<a href="https:\/\/a\.example\/\?a=1&amp;b=2">IMDb<\/a>$/);
   });
 
-  it('shows ideas as one numbered picture, also when coming back to them', async () => {
+  it('draws ideas in one picture with number buttons, also when coming back to them', async () => {
     const real = globalThis.fetch;
     const poster = await sharp({ create: { width: 200, height: 300, channels: 3, background: '#0a0' } }).jpeg().toBuffer();
     globalThis.fetch = (async (url: any, init: any) => (String(url).startsWith('https://posters.example/') ? new Response(new Uint8Array(poster)) : real(url, init))) as typeof fetch;
@@ -359,16 +360,39 @@ describe('Telegram', () => {
       press('list', false);
       await until(() => sent('sendPhoto').length > photos);
       const first = String(sent('sendPhoto').at(-1)!.body);
-      assert.match(first, /posters\.jpg/);
-      assert.match(first, /1\. .*One \(2000\).*2\. .*Two \(2000\)/);
+      assert.match(first, /pocketarr\.jpg/);
+      assert.match(first, /"text":"1".*"text":"2".*"text":"Cancel"/);
       const edits = sent('editMessageMedia').length;
       press('go:1', true);
       await until(() => sent('editMessageMedia').length > edits);
-      assert.equal(sent('editMessageMedia').at(-1)!.body.media.media, 'https://posters.example/2.jpg');
+      const card = String(sent('editMessageMedia').at(-1)!.body);
+      assert.match(card, /pocketarr\.jpg/);
+      assert.match(card, /"text":"Get it"/);
+      // The title is in the picture, so it isn't written below it again.
+      assert.doesNotMatch(card, /<b>Two/);
       press('list', true);
       await until(() => sent('editMessageMedia').length > edits + 1);
-      assert.match(String(sent('editMessageMedia').at(-1)!.body), /posters\.jpg/);
+      assert.match(String(sent('editMessageMedia').at(-1)!.body), /pocketarr\.jpg/);
     } finally { globalThis.fetch = real; }
+  });
+
+  it('draws the downloads, and says when one started without being asked', async () => {
+    const photos = sent('sendPhoto').length;
+    say('/queue');
+    await until(() => sent('sendPhoto').length > photos);
+    assert.match(String(sent('sendPhoto').at(-1)!.body), /pocketarr\.jpg[\s\S]*"text":"Refresh"|"text":"Refresh"[\s\S]*pocketarr\.jpg/);
+
+    const live = w.engine.outbox.live.get('telegram')!;
+    const target = { personId: '42', chatId: null, lastSeen: 0, group: false };
+    const list = (await w.engine.downloads.all(false))!;
+    const view = w.engine.downloads.started({ lang: 'en', say: speak('en') }, list, false);
+    const message = await live.send(target, view);
+    assert.equal(message, '["42",1000,true]');
+    const edits = sent('editMessageMedia').length;
+    assert.equal(await live.update(message, view), true);
+    assert.equal(sent('editMessageMedia').length, edits + 1);
+    await live.remove(message);
+    assert.equal(sent('deleteMessage').at(-1)!.body.message_id, 1000);
   });
 
   it('keeps the poster after adding, and only changes the words', async () => {

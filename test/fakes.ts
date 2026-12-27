@@ -43,7 +43,7 @@ export async function fakeRadarr() {
     { title: 'Dune', year: 1984, tmdbId: 841, runtime: 137, overview: 'The older one.', remotePoster: poster(2), titleSlug: 'dune-1984' },
     { title: "Ocean's Eleven", year: 2001, tmdbId: 161, runtime: 116, overview: 'A heist.', remotePoster: poster(3), titleSlug: 'oceans-eleven' },
   ];
-  const state = { movies: [] as any[], profiles: [{ id: 1, name: 'HD-1080p' }, { id: 2, name: 'Ultra-HD 2160p' }, { id: 3, name: 'HD-720p' }], down: false, left: 2, programLeft: 2, refreshing: 0 };
+  const state = { movies: [] as any[], profiles: [{ id: 1, name: 'HD-1080p' }, { id: 2, name: 'Ultra-HD 2160p' }, { id: 3, name: 'HD-720p' }], down: false, left: 2, programLeft: 2, refreshing: 0, queued: null as any[] | null };
   const server = await serve(({ method, path, query, body, headers }) => {
     if (state.down) throw new Error('503');
     if (headers['x-api-key'] !== 'rkey') throw new Error('401');
@@ -63,7 +63,7 @@ export async function fakeRadarr() {
     if (p.startsWith('/movie/') && method === 'DELETE') { state.movies = state.movies.filter((m) => m.id !== Number(p.slice(7))); return {}; }
     if (p === '/qualityprofile') return state.profiles;
     if (p === '/rootfolder') return [{ id: 1, path: '/movies' }];
-    if (p === '/queue') return { records: [{ downloadId: 'SABnzbd_nzo_dune', title: 'x', size: 8 * 1024 ** 3, sizeleft: state.left * 1024 ** 3, timeleft: '00:10:00', status: 'downloading', movie: { title: 'Dune' } }] };
+    if (p === '/queue') return { records: state.queued ?? [{ downloadId: 'SABnzbd_nzo_dune', title: 'x', size: 8 * 1024 ** 3, sizeleft: state.left * 1024 ** 3, timeleft: '00:10:00', status: 'downloading', movie: { title: 'Dune', tmdbId: 438631 } }] };
     // Like the real one, it repeats old numbers until it has looked at the download program.
     if (p === '/command') { if (body.name === 'RefreshMonitoredDownloads') state.refreshing = 2; return { id: 7, status: 'queued' }; }
     if (p === '/command/7') { if (--state.refreshing > 0) return { id: 7, status: 'started' }; state.left = state.programLeft; return { id: 7, status: 'completed' }; }

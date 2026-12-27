@@ -40,7 +40,11 @@ export interface Quality {
 export interface QueueItem {
   kind: Kind;
   title: string;
+  /** The same id as `MediaItem.key`, when it is known. */
+  key?: number | undefined;
+  tmdbId?: number | undefined;
   season?: number | undefined;
+  poster?: string | undefined;
   percent: number;
   /** What the download program calls its downloads. */
   ids: string[];

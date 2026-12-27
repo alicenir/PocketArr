@@ -35,6 +35,9 @@ const MIGRATIONS = [
      tries INTEGER NOT NULL DEFAULT 0, next_try INTEGER NOT NULL);`,
   `CREATE TABLE menus (person_id TEXT PRIMARY KEY, actions TEXT NOT NULL, updated INTEGER NOT NULL);
    CREATE TABLE seen_messages (id TEXT PRIMARY KEY, at INTEGER NOT NULL);`,
+  `CREATE TABLE progress (
+     request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE, user_id INTEGER NOT NULL REFERENCES users(id),
+     message TEXT, shown TEXT NOT NULL, missing INTEGER, PRIMARY KEY (request_id, user_id));`,
 ];
 
 export interface Code { role: Role | null; name: string | null; user_id: number | null }
@@ -120,6 +123,7 @@ export class Store {
       this.run('DELETE FROM codes WHERE user_id = ?', id);
       this.run('DELETE FROM watchers WHERE user_id = ?', id);
       this.run('DELETE FROM outbox WHERE user_id = ?', id);
+      this.run('DELETE FROM progress WHERE user_id = ?', id);
       this.run(`UPDATE requests SET status = 'cancelled' WHERE user_id = ? AND status = 'pending'`, id);
       this.run('UPDATE users SET removed = 1 WHERE id = ?', id);
     });

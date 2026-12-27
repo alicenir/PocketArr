@@ -48,6 +48,8 @@ export const he: Strings = {
   trailer: '▶ טריילר',
   ideas: "כמה רעיונות. אפשר ללחוץ על אחד כדי לראות עוד:",
   noIdeas: "לא מצאתי כותרים מתאימים. אפשר לנסות לנסח אחרת.",
+  moreIdeas: '🎲 רעיונות אחרים',
+  noMoreIdeas: 'אין לי עוד רעיונות לזה. אפשר לנסות לנסח אחרת.',
   backToList: "📋 חזרה לרשימה",
   movie: 'סרט',
   series: 'סדרה',
@@ -131,6 +133,7 @@ export const he: Strings = {
   approvalOn: 'הפעלת אישורים',
   approvalOff: 'כיבוי אישורים',
 
+  downloadStarted: 'ההורדה התחילה',
   queueTitle: 'יורד עכשיו',
   queueEmpty: 'שום דבר לא יורד כרגע.',
   queueNone: 'אני לא רואה את ההורדות בשרת הזה.',
@@ -146,6 +149,7 @@ export const he: Strings = {
   allPaused: 'SABnzbd מושהה.',
   resumeAll: '▶️ המשך SABnzbd',
   sabnzbdDown: 'SABnzbd לא עונה, ולכן אי אפשר לשנות הורדות כרגע.',
+  changeDownload: 'השהיה או מחיקה של הורדה',
   refresh: '🔄 רענון',
 
   notAllowed: 'אין לך הרשאה לזה.',

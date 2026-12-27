@@ -4,7 +4,7 @@ const BACK = '#15181d';
 const MAX_BYTES = 8_000_000;
 const KEEP = 20;
 
-type Load = (url: string) => Promise<Buffer>;
+export type Load = (url: string) => Promise<Buffer>;
 
 /** Digits drawn as lines, in a box of 1 by 1, because the Docker image has no fonts. */
 const DIGITS = [
@@ -27,10 +27,23 @@ function badge(n: number): Buffer {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="68" height="68"><circle cx="34" cy="34" r="31" fill="#1fa9ef" stroke="${BACK}" stroke-width="5"/><g fill="none" stroke="#0c1722" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">${paths}</g></svg>`);
 }
 
-async function download(url: string): Promise<Buffer> {
+const posters = new Map<string, Promise<Buffer>>();
+
+/** Remembered for a while, because the list of downloads is refreshed often. */
+export function download(url: string): Promise<Buffer> {
+  const known = posters.get(url);
+  if (known) return known;
+  const loading = fetchPoster(url);
+  posters.set(url, loading);
+  if (posters.size > 60) posters.delete(posters.keys().next().value!);
+  loading.catch(() => posters.delete(url));
+  return loading;
+}
+
+async function fetchPoster(url: string): Promise<Buffer> {
   if (!url.startsWith('https://')) throw new Error('not https');
   // TMDB has smaller copies.
-  const response = await fetch(url.replace(/(image\.tmdb\.org\/t\/p\/)(?:original|w\d+)\//, '$1w342/'), { signal: AbortSignal.timeout(6000) });
+  const response = await fetch(url.replace(/(image\.tmdb\.org\/t\/p\/)(?:original|w\d+)\//, '$1w500/'), { signal: AbortSignal.timeout(6000) });
   if (!response.ok || Number(response.headers.get('content-length') ?? 0) > MAX_BYTES) throw new Error('no poster');
   const parts: Uint8Array[] = [];
   let size = 0;

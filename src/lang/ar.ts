@@ -48,6 +48,8 @@ export const ar: Strings = {
   trailer: '▶ الإعلان',
   ideas: "بعض الأفكار. اضغط على واحدة لرؤية المزيد:",
   noIdeas: "لم أجد عناوين مناسبة. جرّب صياغة أخرى.",
+  moreIdeas: '🎲 أفكار أخرى',
+  noMoreIdeas: 'ليست لدي أفكار أخرى لهذا. جرّب صياغة أخرى.',
   backToList: "📋 العودة إلى القائمة",
   movie: 'فيلم',
   series: 'مسلسل',
@@ -131,6 +133,7 @@ export const ar: Strings = {
   approvalOn: 'تفعيل الموافقة',
   approvalOff: 'إيقاف الموافقة',
 
+  downloadStarted: 'بدأ التنزيل',
   queueTitle: 'يتم التنزيل الآن',
   queueEmpty: 'لا يوجد أي تنزيل الآن.',
   queueNone: 'لا يمكنني رؤية التنزيلات على هذا الخادم.',
@@ -146,6 +149,7 @@ export const ar: Strings = {
   allPaused: 'SABnzbd متوقف مؤقتا.',
   resumeAll: '▶️ استئناف SABnzbd',
   sabnzbdDown: 'SABnzbd لا يستجيب، لذلك لا يمكن تغيير التنزيلات الآن.',
+  changeDownload: 'إيقاف تنزيل مؤقتا أو حذفه',
   refresh: '🔄 تحديث',
 
   notAllowed: 'لا يمكنك فعل ذلك.',

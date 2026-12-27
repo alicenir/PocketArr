@@ -3,6 +3,7 @@ import type { Engine } from '../core/engine.ts';
 import type { Button, Incoming, Reply, View } from '../core/types.ts';
 import { languages } from '../lang/index.ts';
 import { collage } from './collage.ts';
+import { paint } from './drawing.ts';
 
 const CAPTION_LIMIT = 1024;
 const TEXT_LIMIT = 4096;
@@ -38,6 +39,9 @@ function keyboard(view: View): InlineKeyboard {
 
 const unchanged = (error: unknown) => error instanceof GrammyError && error.description.includes('message is not modified');
 
+/** The chat, the message, and whether it has a picture. */
+type Sent = [chat: string, id: number, photo: boolean];
+
 export class Telegram {
   readonly bot: Bot;
   readonly #engine: Engine;
@@ -55,7 +59,19 @@ export class Telegram {
     this.bot.on('message:text', (ctx) => { void this.#guard(() => this.#message(ctx, ctx.msg.text)); });
     this.bot.on('callback_query:data', (ctx) => { void this.#guard(() => this.#press(ctx, ctx.callbackQuery.data)); });
     // A person's private chat has the same id as the person.
-    engine.outbox.apps.set('telegram', (to, view) => this.send(to.group ? to.chatId! : to.personId, view));
+    engine.outbox.apps.set('telegram', async (to, view) => { await this.send(to.group ? to.chatId! : to.personId, view); });
+    engine.outbox.live.set('telegram', {
+      send: async (to, view) => {
+        const chat = to.group ? to.chatId! : to.personId;
+        const { id, photo } = await this.send(chat, view);
+        return JSON.stringify([chat, id, photo]);
+      },
+      update: (message, view) => this.#change(message, view),
+      remove: async (message) => {
+        const [chat, id] = JSON.parse(message) as Sent;
+        await this.bot.api.deleteMessage(chat, id);
+      },
+    });
     this.bot.catch((error) => this.#log(`Telegram: ${error.message}`));
   }
 
@@ -130,6 +146,13 @@ export class Telegram {
     if (reply?.view) await this.#update(ctx, reply);
   }
 
+  /** The drawing with the few words it leaves, or the plain message when there is no drawing. */
+  async #look(view: View): Promise<{ look: View; photo: string | InputFile | undefined }> {
+    const drawn = view.art && await paint(view.art, this.#log);
+    if (drawn) return { look: { ...view, ...view.art!.instead }, photo: new InputFile(drawn, 'pocketarr.jpg') };
+    return { look: view, photo: await picture(view) };
+  }
+
   async #update(ctx: Context, { view, fresh }: Reply): Promise<void> {
     const message = ctx.callbackQuery?.message;
     if (!view) return;
@@ -137,13 +160,13 @@ export class Telegram {
     const thread = message && 'is_topic_message' in message && message.is_topic_message ? message.message_thread_id : undefined;
     if (!message || fresh) return void (await this.send(chat, view, thread));
     const hasPhoto = 'photo' in message && !!message.photo;
-    const more = { parse_mode: 'HTML' as const, reply_markup: keyboard(view) };
-    const photo = await picture(view);
     try {
-      if (hasPhoto && photo && !view.samePhoto) {
-        await ctx.editMessageMedia({ type: 'photo', media: photo, caption: toHtml(view, CAPTION_LIMIT), parse_mode: 'HTML' }, { reply_markup: keyboard(view) });
+      const { look, photo } = await this.#look(view);
+      const more = { parse_mode: 'HTML' as const, reply_markup: keyboard(hasPhoto ? look : view) };
+      if (hasPhoto && view.samePhoto) {
+        await ctx.editMessageCaption({ caption: toHtml(look, CAPTION_LIMIT), ...more });
       } else if (hasPhoto && photo) {
-        await ctx.editMessageCaption({ caption: toHtml(view, CAPTION_LIMIT), ...more });
+        await ctx.editMessageMedia({ type: 'photo', media: photo, caption: toHtml(look, CAPTION_LIMIT), parse_mode: 'HTML' }, { reply_markup: keyboard(look) });
       } else if (!hasPhoto && (!photo || view.samePhoto)) {
         await ctx.editMessageText(toHtml(view, TEXT_LIMIT), more);
       } else {
@@ -158,18 +181,35 @@ export class Telegram {
     }
   }
 
-  async send(chatId: string, view: View, thread?: number): Promise<void> {
-    const more = { parse_mode: 'HTML' as const, reply_markup: keyboard(view), ...(thread ? { message_thread_id: thread } : {}) };
-    const photo = await picture(view);
+  /** Changes a message that was sent before. False when it is gone. */
+  async #change(message: string, view: View): Promise<boolean> {
+    const [chat, id, hasPhoto] = JSON.parse(message) as Sent;
+    const { look, photo } = await this.#look(view);
+    try {
+      if (!hasPhoto) await this.bot.api.editMessageText(chat, id, toHtml(view, TEXT_LIMIT), { parse_mode: 'HTML', reply_markup: keyboard(view) });
+      else if (photo) await this.bot.api.editMessageMedia(chat, id, { type: 'photo', media: photo, caption: toHtml(look, CAPTION_LIMIT), parse_mode: 'HTML' }, { reply_markup: keyboard(look) });
+      else await this.bot.api.editMessageCaption(chat, id, { caption: toHtml(look, CAPTION_LIMIT), parse_mode: 'HTML', reply_markup: keyboard(look) });
+      return true;
+    } catch (error) {
+      if (unchanged(error)) return true;
+      if (error instanceof GrammyError && (error.error_code === 400 || error.error_code === 403)) return false;
+      throw error;
+    }
+  }
+
+  async send(chatId: string, view: View, thread?: number): Promise<{ id: number; photo: boolean }> {
+    const { look, photo } = await this.#look(view);
+    const place = { parse_mode: 'HTML' as const, ...(thread ? { message_thread_id: thread } : {}) };
     if (photo) {
       try {
-        await this.bot.api.sendPhoto(chatId, photo, { caption: toHtml(view, CAPTION_LIMIT), ...more });
-        return;
+        const sent = await this.bot.api.sendPhoto(chatId, photo, { caption: toHtml(look, CAPTION_LIMIT), ...place, reply_markup: keyboard(look) });
+        return { id: sent.message_id, photo: true };
       } catch (error) {
         // 400 here means Telegram could not use the poster. Anything else is a real failure.
         if (!(error instanceof GrammyError) || error.error_code !== 400) throw error;
       }
     }
-    await this.bot.api.sendMessage(chatId, toHtml(view, TEXT_LIMIT), { ...more, link_preview_options: { is_disabled: true } });
+    const sent = await this.bot.api.sendMessage(chatId, toHtml(view, TEXT_LIMIT), { ...place, reply_markup: keyboard(view), link_preview_options: { is_disabled: true } });
+    return { id: sent.message_id, photo: false };
   }
 }

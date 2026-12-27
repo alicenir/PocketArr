@@ -15,6 +15,7 @@ const SCHEMA = {
     kind: { type: 'string', enum: ['movie', 'series', 'unknown'] },
     seasons: { type: 'array', items: { type: 'integer' } },
     quality: { type: 'string' },
+    heading: { type: 'string' },
     ideas: {
       type: 'array',
       items: {
@@ -25,7 +26,7 @@ const SCHEMA = {
       },
     },
   },
-  required: ['intent', 'title', 'kind', 'seasons', 'quality', 'ideas'],
+  required: ['intent', 'title', 'kind', 'seasons', 'quality', 'heading', 'ideas'],
   additionalProperties: false,
 };
 
@@ -36,10 +37,11 @@ title: the one title they mean, as it is listed in English on TMDB, or the origi
 kind: "unknown" unless they say it or the title is only one of the two.
 seasons: the season numbers they ask for. Empty for all seasons or if they name none.
 quality: for example "4K" or "1080p", or empty if they name none.
-ideas: only for "suggest", otherwise empty. Real, released titles that fit, best first, as many as they ask for but at most ${MAX_IDEAS}, or 5 if they give no number. title as it is listed in English on TMDB, without the year. year of the first release. Leave out any title they compare with.`;
+ideas: only for "suggest", otherwise empty. Real, released titles that fit, best first, as many as they ask for but at most ${MAX_IDEAS}, or 5 if they give no number. title as it is listed in English on TMDB, without the year. year of the first release. Leave out any title they compare with, and any they have seen already.
+heading: only for "suggest", otherwise empty. A heading of two to four words above the ideas, in the language of the message, such as "Rainy evening" or "Mafia movies".`;
 
 export interface Idea { title: string; year: number; kind: Kind }
-export type Understood = Meaning | { talk: Talk } | { ideas: Idea[]; quality: string | null };
+export type Understood = Meaning | { talk: Talk } | { ideas: Idea[]; quality: string | null; heading: string };
 
 /** Optional. Understands sentences that the fixed rules don't. Only the message text is sent, never who wrote it. */
 export class Ai {
@@ -55,19 +57,19 @@ export class Ai {
   }
 
   /** Throws when something is wrong. */
-  async ask(text: string): Promise<Understood | null> {
-    return read(await this.#ask(SYSTEM, text.slice(0, 500), SCHEMA));
+  async ask(text: string, seen: string[] = []): Promise<Understood | null> {
+    return read(await this.#ask(SYSTEM, text.slice(0, 500) + (seen.length ? `\n\n(Already seen: ${seen.join('; ')})` : ''), SCHEMA));
   }
 
   /** null when it can't help, so the fixed rules take over. */
-  async understand(userId: number, text: string): Promise<Understood | null> {
+  async understand(userId: number, text: string, seen: string[] = []): Promise<Understood | null> {
     const day = Math.floor(Date.now() / DAY);
     const used = this.#used.get(userId);
     const count = used?.day === day ? used.count : 0;
     if (count >= PER_PERSON) return null;
     this.#used.set(userId, { day, count: count + 1 });
     try {
-      return await this.ask(text);
+      return await this.ask(text, seen);
     } catch (error) {
       this.#log(`The AI could not help, using the fixed rules. ${this.#name}: ${(error as Error).message}`);
       return null;
@@ -82,7 +84,7 @@ function read(raw: any): Understood | null {
     const ideas = (Array.isArray(raw.ideas) ? raw.ideas : [])
       .map((i: any): Idea => ({ title: String(i?.title ?? '').trim().slice(0, 200), year: Number(i?.year) || 0, kind: i?.kind }))
       .filter((i: Idea) => i.title && (i.kind === 'movie' || i.kind === 'series'));
-    return ideas.length ? { ideas: ideas.slice(0, MAX_IDEAS), quality } : null;
+    return ideas.length ? { ideas: ideas.slice(0, MAX_IDEAS), quality, heading: String(raw.heading ?? '').trim().slice(0, 60) } : null;
   }
   if (raw.intent !== 'find') return INTENTS.includes(raw.intent) ? { talk: raw.intent as Talk } : null;
   const title = String(raw.title ?? '').trim().slice(0, 200);

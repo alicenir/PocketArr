@@ -34,7 +34,16 @@ export interface View {
   /** Posters for one numbered picture, instead of `photo`. Apps that can't show it leave it out. */
   posters?: (string | undefined)[];
   buttons?: Button[][];
+  /** The whole screen as a drawing, for apps that show one. All words are in the person's language. */
+  art?: Art;
 }
+
+/** `instead` is what changes about the message when the drawing is there, because the words are in it already. */
+export type Art = { rtl: boolean; instead: Partial<View> } & (
+  | { kind: 'title'; title: string; poster?: string | undefined; facts: string; rating: string; length: string }
+  | { kind: 'ideas'; heading: string; items: { title: string; note: string; poster?: string | undefined }[] }
+  | { kind: 'queue'; heading: string; items: { title: string; notes: string[]; percent: number; paused: boolean; poster?: string | undefined }[] }
+);
 
 export interface Incoming {
   platform: Platform;
@@ -76,6 +85,8 @@ export interface Session {
   opened?: boolean;
   /** A list of ideas to pick from. It stays open after adding one. */
   list?: boolean;
+  /** What they wrote to get these ideas, a heading for them, and the titles they have seen so far. */
+  wish?: { words: string; heading: string; seen: string[] };
   /** The quality they named for the whole list. */
   named?: string | null;
 }

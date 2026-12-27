@@ -148,6 +148,8 @@ export class SeerrLibrary implements Library {
   }
 
   async queue(fresh = false): Promise<QueueItem[] | null> {
-    return this.#downloads?.kinds().length ? this.#downloads.queue(fresh) : null;
+    if (!this.#downloads?.kinds().length) return null;
+    // Seerr knows shows by their TMDB id, Sonarr by another one.
+    return (await this.#downloads.queue(fresh))?.map((q) => ({ ...q, key: q.tmdbId })) ?? null;
   }
 }
