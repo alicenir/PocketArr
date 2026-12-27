@@ -50,7 +50,7 @@ export class Telegram {
   readonly #engine: Engine;
   readonly #log: (message: string) => void;
   readonly #retryAfter: number;
-  #stopped = false;
+  readonly #stopping = new AbortController();
   #failed = { at: 0, reason: '' };
 
   constructor(engine: Engine, token: string, options: { apiRoot?: string; retryAfter?: number; log?: (message: string) => void } = {}) {
@@ -79,7 +79,8 @@ export class Telegram {
   }
 
   async start(): Promise<void> {
-    await this.bot.init();
+    // Without this it would go on trying to connect after it was stopped.
+    await this.bot.init(this.#stopping.signal as Parameters<Bot['init']>[0]);
     this.#engine.inviteLink = (code) => `https://t.me/${this.bot.botInfo.username}?start=${code}`;
     await this.#setCommands();
     this.#log(`Telegram: connected as @${this.bot.botInfo.username}`);
@@ -88,7 +89,7 @@ export class Telegram {
 
   /** Starts again when it stops by itself, for example because an old copy was still running. */
   async #poll(): Promise<void> {
-    while (!this.#stopped) {
+    while (!this.#stopping.signal.aborted) {
       try {
         await this.bot.start({ allowed_updates: ['message', 'callback_query'] });
       } catch (error) {
@@ -103,7 +104,7 @@ export class Telegram {
   get problem(): string | null { return this.#failed.at > Date.now() - 60_000 ? this.#failed.reason : null; }
 
   async stop(): Promise<void> {
-    this.#stopped = true;
+    this.#stopping.abort();
     await this.bot.stop();
   }
 

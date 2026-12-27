@@ -26,7 +26,7 @@ async function services() {
     if (path.endsWith('/qualityprofile')) return [{ id: 1, name: 'HD' }];
     if (path.endsWith('/getMe')) return path.includes(TOKEN) ? { ok: true, result: { id: 1, is_bot: true, first_name: 'B', username: 'my_bot' } } : refuse();
     if (path.endsWith('/getUpdates')) return { ok: true, result: [] };
-    if (path.endsWith('/setMyCommands')) return { ok: true, result: true };
+    if (path.endsWith('/setMyCommands') || path.endsWith('/deleteWebhook')) return { ok: true, result: true };
     return {};
   });
   cleanups.push(server.close);
@@ -238,4 +238,19 @@ it('forgets WhatsApp when an older database is opened', async () => {
 it('starts with old WhatsApp settings from a stack that was not changed', () => {
   const config = readConfig({ RADARR_URL: 'http://radarr', RADARR_API_KEY: 'x', TELEGRAM_BOT_TOKEN: TOKEN, WHATSAPP_MODE: 'waha', WAHA_URL: 'http://waha:3000', WAHA_API_KEY: 'x' });
   assert.deepEqual(Object.keys(config).sort(), ['checkSeconds', 'language', 'radarr', 'telegram']);
+});
+
+it('stops trying to reach Telegram when it is stopped while connecting', async () => {
+  const outside = await serve(() => ({ ok: false, error_code: 502, description: 'Bad Gateway' }));
+  const store = new Store(':memory:');
+  cleanups.push(outside.close, () => store.close());
+  const runtime = new Runtime(store, { RADARR_URL: outside.url, RADARR_API_KEY: 'x', TELEGRAM_BOT_TOKEN: TOKEN }, () => {}, outside.url);
+  const tries = () => outside.calls.filter((c) => c.path.endsWith('/getMe')).length;
+  await runtime.start();
+  for (let i = 0; i < 200 && tries() < 2; i++) await new Promise((r) => setTimeout(r, 10));
+  assert.ok(tries() >= 2);
+  await runtime.stop();
+  const before = tries();
+  await new Promise((r) => setTimeout(r, 1000));
+  assert.equal(tries(), before);
 });
