@@ -88,6 +88,8 @@ export interface Library {
   remove(kind: Kind, key: number): Promise<void>;
   /** `fresh` first lets the servers ask their download programs, which they otherwise do once a minute. */
   queue(fresh?: boolean): Promise<QueueItem[] | null>;
+  /** Tells the server that downloads are deleted on purpose, if it has to know. Otherwise it may look for others in their place. */
+  cancel?(kind: Kind, downloadIds: string[]): Promise<void>;
 }
 
 export class LibraryError extends Error {

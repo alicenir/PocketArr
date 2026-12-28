@@ -56,4 +56,6 @@ Avoid:
 - HolyArrs, chosen seasons only: leave `addOptions.monitor` out. There, "skip" means that nothing is wanted or looked for
   (seen in `arrapi/add_choices.go`, version 1.4.19).
 - HolyArrs, folder: `rootFolderPath` is left empty unless one is set, so HolyArrs takes its default or the first usable one.
+- HolyArrs, deleting a download: `DELETE /queue/{id}` before it is deleted in SABnzbd. HolyArrs shows a download that just
+  disappears for 10 minutes to an hour, then counts it as failed and gets another (seen in `downloads/vanish_check.go`).
 - Queue paging uses `page` and `pageSize`.

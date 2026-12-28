@@ -59,7 +59,11 @@ const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts, thoro
       try {
         const { folder, folders } = await new Arr(kind, side).about();
         if (!folder) return no(`Connected, but HolyArrs has no folder for ${what} yet. Add one in its settings.`);
-        works.push(`${what} in ${folders > 1 ? 'the folder HolyArrs chooses' : folder}`);
+        const same = (path: string) => path.trim().replace(/[\\/]+$/, '').toLowerCase();
+        if (side.rootFolder && !folders.some((f) => same(f) === same(folder))) {
+          return no(`HolyArrs has no folder ${folder} for ${what}. ${folders.length ? `It has ${folders.join(', ')}. Use one of these, or leave “Folder for ${what}” empty` : `Add one in its settings, and leave “Folder for ${what}” empty`}.`);
+        }
+        works.push(`${what} in ${folders.length > 1 && !side.rootFolder ? 'the folder HolyArrs chooses' : folder}`);
       } catch (error) {
         const { message } = error as Error;
         if (/answered 404/.test(message)) return no('HolyArrs doesn\'t answer other apps yet. Switch on “Answer Seerr and Overseerr” under Settings → API Keys, and check the address.');

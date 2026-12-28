@@ -80,6 +80,7 @@ running it next to what you have. These steps follow its documentation for versi
 4. Press **Make key** next to **Movies** and copy the key. HolyArrs shows it only once. Do the same next to **Shows**.
 5. On PocketArr's setup page, open **Servers → HolyArrs**. Paste both keys and the address, such as `http://192.168.1.50:6262`,
    without `/radarr` or `/sonarr`.
+   Leave the two folder fields empty, so HolyArrs chooses.
 6. Press **Test and save**. From now on the bot uses HolyArrs. You can leave the other servers filled in.
 
 **To go back:** press **Remove** under HolyArrs. The bot uses Radarr, Sonarr and Seerr again.
@@ -197,6 +198,7 @@ Change it with `/language`.
 | Any app: "The media server isn't answering" | Check the address and key of Radarr, Sonarr, Seerr or HolyArrs. The log says which one fails when PocketArr starts |
 | Setup page: "SABnzbd doesn't accept this name as an address" | Use the computer's IP address. Or in SABnzbd, open **Config → Special** and add the name to **host_whitelist** |
 | Setup page: "HolyArrs doesn't answer other apps yet" | Switch on **Answer Seerr and Overseerr** in HolyArrs, under **Settings → API Keys** |
+| "No movie Library folder has this path" | On the setup page, under **Servers → HolyArrs**, empty **Folder for movies** and **Folder for shows**, then press **Test and save** |
 | No pause or delete buttons under `/queue` | Only admins and moderators see them, and only for downloads that are in SABnzbd. Once a download is being unpacked, it can no longer be paused |
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |

@@ -40,7 +40,7 @@ interface ArrItem {
   [key: string]: unknown;
 }
 interface ArrQueue {
-  records: { downloadId?: string; title?: string; size?: number; sizeleft?: number; timeleft?: string; movie?: ArrItem; series?: ArrItem; seasonNumber?: number }[];
+  records: { id?: number; downloadId?: string; title?: string; size?: number; sizeleft?: number; timeleft?: string; movie?: ArrItem; series?: ArrItem; seasonNumber?: number }[];
 }
 
 const imageOf = (images: ArrImage[] | undefined, type: 'poster' | 'fanart' | 'clearlogo') => images?.find((i) => i.coverType.toLowerCase() === type)?.remoteUrl;
@@ -109,10 +109,10 @@ export class Arr {
   get source(): string { return this.#isHoly ? 'holyarrs' : ''; }
 
   /** The program's own name and version, and where it saves. */
-  async about(): Promise<{ name: string; version: string; folder: string; folders: number }> {
+  async about(): Promise<{ name: string; version: string; folder: string; folders: string[] }> {
     const { appName, version } = await this.#api.get<{ appName?: string; version?: string }>('/system/status');
     const folders = await this.#api.get<{ path: string }[]>('/rootfolder');
-    return { name: appName ?? '?', version: version ?? '?', folder: this.#rootFolder ?? folders[0]?.path ?? '', folders: this.#rootFolder ? 1 : folders.length };
+    return { name: appName ?? '?', version: version ?? '?', folder: this.#rootFolder ?? folders[0]?.path ?? '', folders: folders.map((f) => f.path) };
   }
 
   async search(term: string): Promise<MediaItem[]> {
@@ -225,6 +225,17 @@ export class Arr {
     return this.#asked.done;
   }
 
+  /** Radarr and Sonarr notice by themselves. HolyArrs takes a download that disappears for a failed one, and gets another. */
+  async cancel(downloadIds: string[]): Promise<void> {
+    if (!this.#isHoly) return;
+    const { records } = await this.#api.get<ArrQueue>('/queue', { page: 1, pageSize: 1000 });
+    for (const downloadId of new Set(downloadIds)) {
+      // Every episode of a pack has a row. Removing one removes the whole download.
+      const row = records.find((r) => r.downloadId === downloadId);
+      if (row?.id) await this.#api.call('DELETE', `/queue/${row.id}`, { query: { removeFromClient: true, blocklist: false } });
+    }
+  }
+
   async queue(fresh = false): Promise<QueueItem[]> {
     if (fresh) await this.#refresh();
     const include = this.kind === 'movie' ? 'includeMovie' : 'includeSeries';
@@ -282,6 +293,7 @@ export class ArrLibrary implements Library {
   qualities(kind: Kind): Promise<Quality[]> { return this.#for(kind).qualities(); }
   add(options: AddOptions): Promise<void> { return this.#for(options.kind).add(options); }
   remove(kind: Kind, key: number): Promise<void> { return this.#for(kind).remove(key); }
+  cancel(kind: Kind, downloadIds: string[]): Promise<void> { return this.#for(kind).cancel(downloadIds); }
   async queue(fresh = false): Promise<QueueItem[] | null> {
     const lists = await Promise.all([this.#movie, this.#series].filter((a) => a !== undefined).map((a) => a.queue(fresh)));
     return lists.length ? lists.flat() : null;

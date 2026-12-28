@@ -194,6 +194,7 @@ export class Downloads {
           },
         };
       case 'dely':
+        await this.#library.cancel?.(q.kind, q.active);
         await this.#sabnzbd.delete(q.active);
         for (const one of q.active) this.#deleted.set(one, Date.now());
         return this.show(ctx, `🗑 ${say('downloadDeleted', { title })}`);

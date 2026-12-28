@@ -8,11 +8,12 @@ import { Store } from '../src/core/store.ts';
 import { ArrLibrary } from '../src/library/arr.ts';
 import { probe } from '../src/page/probe.ts';
 import { Runtime } from '../src/runtime.ts';
-import { fakeRadarr, fakeSonarr, Person, serve } from './fakes.ts';
+import { Sabnzbd } from '../src/library/sabnzbd.ts';
+import { fakeRadarr, fakeSabnzbd, fakeSonarr, Person, serve } from './fakes.ts';
 
 /** Follows HolyArrs 1.4.19: app/backend/internal/arrapi in its source. */
 async function fakeHolyarrs() {
-  const state = { on: true, movies: [] as any[], shows: [] as any[], searched: [] as string[], folder: undefined as string | undefined };
+  const state = { on: true, movies: [] as any[], shows: [] as any[], searched: [] as string[], folder: undefined as string | undefined, queue: [] as any[], removed: [] as string[] };
   const movie = { title: 'Dune', year: 2021, tmdbId: 438631, hasFile: false, youTubeTrailerId: '', images: [], ratings: { imdb: { value: 0 }, tmdb: { value: 7.8 } } };
   const show = { title: 'Severance', year: 2022, tvdbId: 371980, tmdbId: 95396, images: [], monitored: true, seasons: [0, 1, 2].map((seasonNumber) => ({ seasonNumber, monitored: seasonNumber > 0 })) };
   const server = await serve(({ method, path, query, body, headers }) => {
@@ -23,7 +24,14 @@ async function fakeHolyarrs() {
     if (p === '/rootfolder') return [{ id: 1, path: side === 'radarr' ? '/movies' : '/tv' }];
     if (p === '/qualityprofile') return [{ id: 1, name: 'Best' }, { id: 2, name: 'Small' }];
     if (p === '/languageprofile') return side === 'sonarr' ? [{ id: 1 }] : undefined;
-    if (p === '/queue') return { records: [] };
+    if (p === '/queue') return { records: state.queue };
+    if (p?.startsWith('/queue/') && method === 'DELETE') {
+      const row = state.queue.find((r) => r.id === Number(p.slice(7)));
+      if (!row) return undefined;
+      state.queue = state.queue.filter((r) => r.downloadId !== row.downloadId);
+      state.removed.push(`${side} ${row.downloadId} ${query.get('removeFromClient')} ${query.get('blocklist')}`);
+      return {};
+    }
     if (p === '/command') { state.searched.push(`${body.name} ${body.seasonNumber ?? ''}`.trim()); return { id: 2147483647, status: 'completed' }; }
     if (p === '/movie/lookup') return [movie];
     if (p === '/movie' && method === 'GET') return state.movies.filter((m) => m.tmdbId === Number(query.get('tmdbId')));
@@ -85,6 +93,28 @@ describe('HolyArrs', () => {
     assert.deepEqual(await library.queue(true), []);
   });
 
+  it('is told when a download is deleted in the chat, so it does not get another', async () => {
+    const row = { downloadId: 'SABnzbd_nzo_dune', title: 'x', size: 100, sizeleft: 91, seasonNumber: 1, series: { title: 'Severance', tvdbId: 371980 } };
+    holy.state.queue = [{ ...row, id: 7000 }, { ...row, id: 7001 }];
+    const sab = await fakeSabnzbd();
+    const store = new Store(':memory:');
+    try {
+      const c = readConfig({ ...settings(holy.url), HOLYARRS_MOVIES_KEY: '' });
+      const engine = new Engine(store, new ArrLibrary(c.radarr, c.sonarr), { log: () => {}, sabnzbd: new Sabnzbd({ url: sab.url, apiKey: 'sabkey' }) });
+      const admin = new Person(engine, 'admin');
+      await admin.send(engine.adminCode()!);
+      await admin.send('/queue');
+      await admin.press('Delete');
+      assert.deepEqual(holy.state.removed, [], 'asks first');
+      await admin.press('Yes');
+      assert.deepEqual(holy.state.removed, ['sonarr SABnzbd_nzo_dune true false'], 'once for the whole pack');
+      assert.deepEqual(sab.state.slots.map((s) => s.nzo_id), ['SABnzbd_nzo_private']);
+    } finally {
+      store.close();
+      await sab.close();
+    }
+  });
+
   it('takes the place of the other servers, as far as there are keys', () => {
     const old = { RADARR_URL: 'http://radarr', RADARR_API_KEY: 'r', SONARR_URL: 'http://sonarr', SONARR_API_KEY: 's', SEERR_URL: 'http://seerr', SEERR_API_KEY: 'e' };
     const both = readConfig({ ...old, ...settings(holy.url) });
@@ -102,6 +132,8 @@ describe('HolyArrs', () => {
     assert.match((await test({ HOLYARRS_SHOWS_KEY: '' })).text, /There is no key for shows/);
     assert.match((await test({ HOLYARRS_MOVIES_KEY: 'sonarr-key' })).text, /key for movies is wrong/);
     assert.match((await test({ HOLYARRS_URL: '' })).text, /Fill in the address/);
+    assert.match((await test({ HOLYARRS_MOVIES_FOLDER: '/data/movies' })).text, /no folder \/data\/movies for movies\. It has \/movies\. Use one of these, or leave/);
+    assert.equal((await test({ HOLYARRS_MOVIES_FOLDER: '/Movies/' })).ok, true);
     holy.state.on = false;
     assert.match((await test()).text, /Answer Seerr and Overseerr/);
   });
