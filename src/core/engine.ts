@@ -1,5 +1,5 @@
 import { pickLanguage, speak, languages, type Key } from '../lang/index.ts';
-import type { Library } from '../library/types.ts';
+import { LibraryError, type Library } from '../library/types.ts';
 import type { Sabnzbd } from '../library/sabnzbd.ts';
 import type { Ai } from './ai.ts';
 import { Cards, isExactly } from './cards.ts';
@@ -105,7 +105,9 @@ export class Engine {
       return from.action ? await this.#action(ctx, from.action) : await this.#text(ctx, (from.text ?? '').trim());
     } catch (error) {
       this.#log(`Could not answer: ${(error as Error).stack ?? error}`);
-      return from.action ? { notice: say(errorKey(error)) } : text(say(errorKey(error)));
+      const why = user && atLeast(user, 'admin') && error instanceof LibraryError ? error.why : undefined;
+      const words = why ? say('refusedWhy', why) : say(errorKey(error));
+      return from.action ? { notice: words } : text(words);
     }
   }
 

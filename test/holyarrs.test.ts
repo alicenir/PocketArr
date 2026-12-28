@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import { readConfig } from '../src/config.ts';
 import { Engine } from '../src/core/engine.ts';
@@ -10,7 +12,7 @@ import { fakeRadarr, fakeSonarr, Person, serve } from './fakes.ts';
 
 /** Follows HolyArrs 1.4.19: app/backend/internal/arrapi in its source. */
 async function fakeHolyarrs() {
-  const state = { on: true, movies: [] as any[], shows: [] as any[], searched: [] as string[] };
+  const state = { on: true, movies: [] as any[], shows: [] as any[], searched: [] as string[], folder: undefined as string | undefined };
   const movie = { title: 'Dune', year: 2021, tmdbId: 438631, hasFile: false, youTubeTrailerId: '', images: [], ratings: { imdb: { value: 0 }, tmdb: { value: 7.8 } } };
   const show = { title: 'Severance', year: 2022, tvdbId: 371980, tmdbId: 95396, images: [], monitored: true, seasons: [0, 1, 2].map((seasonNumber) => ({ seasonNumber, monitored: seasonNumber > 0 })) };
   const server = await serve(({ method, path, query, body, headers }) => {
@@ -26,7 +28,7 @@ async function fakeHolyarrs() {
     if (p === '/movie/lookup') return [movie];
     if (p === '/movie' && method === 'GET') return state.movies.filter((m) => m.tmdbId === Number(query.get('tmdbId')));
     if (p === '/movie' && method === 'POST') {
-      if (body.rootFolderPath !== '/movies') throw new Error('400');
+      state.folder = body.rootFolderPath;
       state.movies.push({ ...movie, id: 1, monitored: body.monitored });
       if (body.addOptions.searchForMovie) state.searched.push('movie');
       return state.movies[0];
@@ -75,6 +77,10 @@ describe('HolyArrs', () => {
     await library.add({ kind: 'movie', key: 438631, qualityId: 1, seasons: null });
     await library.add({ kind: 'series', key: 371980, qualityId: 1, seasons: null });
     assert.deepEqual(holy.state.searched, ['movie', 'season 1', 'season 2']);
+    assert.equal(holy.state.folder, '', 'HolyArrs chooses a folder it can use');
+    holy.state.movies = [];
+    await libraryOf({ ...settings(holy.url), HOLYARRS_MOVIES_FOLDER: '/mine' }).add({ kind: 'movie', key: 438631, qualityId: 1, seasons: null });
+    assert.equal(holy.state.folder, '/mine');
     assert.equal((await library.get('movie', 438631))!.inLibrary, true);
     assert.deepEqual(await library.queue(true), []);
   });
@@ -140,6 +146,25 @@ describe('HolyArrs', () => {
     } finally {
       store.close();
       await Promise.all([radarr.close(), sonarr.close()]);
+    }
+  });
+
+  it('tells the admin why something was refused, and others only that it was', async () => {
+    const server = createServer((_, response) => { response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify([{ propertyName: 'RootFolderPath', errorMessage: 'the Library folder is not usable (missing)' }])); });
+    await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
+    const store = new Store(':memory:');
+    try {
+      const engine = new Engine(store, libraryOf(settings(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)), { log: () => {} });
+      const admin = new Person(engine, 'admin');
+      await admin.send(engine.adminCode()!);
+      const dana = new Person(engine, 'dana');
+      await dana.send(/Code: (\w+)/.exec(await admin.send('/invite Dana'))![1]!);
+      assert.equal(await admin.send('/movie Dune'), "HolyArrs didn't accept that. It says: the Library folder is not usable (missing)");
+      assert.equal(await dana.send('/movie Dune'), "The media server didn't accept that. Please tell the admin.");
+    } finally {
+      store.close();
+      server.closeAllConnections();
+      server.close();
     }
   });
 

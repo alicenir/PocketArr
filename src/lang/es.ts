@@ -100,6 +100,7 @@ export const es: Strings = {
   removeSure: '¿Quitar {title}? También se borrarán sus archivos del servidor.',
   unreachable: 'El servidor multimedia no responde. Inténtalo más tarde.',
   refused: 'El servidor multimedia no lo aceptó. Avisa al administrador.',
+  refusedWhy: "{name} no lo aceptó. Dice: {reason}",
   oops: 'Algo salió mal. Inténtalo de nuevo.',
 
   tellMe: '🔔 Avísame cuando se pueda ver',

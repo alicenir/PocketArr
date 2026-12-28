@@ -109,10 +109,10 @@ export class Arr {
   get source(): string { return this.#isHoly ? 'holyarrs' : ''; }
 
   /** The program's own name and version, and where it saves. */
-  async about(): Promise<{ name: string; version: string; folder: string }> {
+  async about(): Promise<{ name: string; version: string; folder: string; folders: number }> {
     const { appName, version } = await this.#api.get<{ appName?: string; version?: string }>('/system/status');
     const folders = await this.#api.get<{ path: string }[]>('/rootfolder');
-    return { name: appName ?? '?', version: version ?? '?', folder: this.#rootFolder ?? folders[0]?.path ?? '' };
+    return { name: appName ?? '?', version: version ?? '?', folder: this.#rootFolder ?? folders[0]?.path ?? '', folders: this.#rootFolder ? 1 : folders.length };
   }
 
   async search(term: string): Promise<MediaItem[]> {
@@ -148,6 +148,8 @@ export class Arr {
 
   async #root(): Promise<string> {
     if (this.#rootFolder) return this.#rootFolder;
+    // HolyArrs then takes its own default, or the first folder it can use.
+    if (this.#isHoly) return '';
     const [first] = await this.#api.get<{ path: string }[]>('/rootfolder');
     if (!first) throw new LibraryError('refused', `No root folder is set in ${this.name}`);
     return first.path;

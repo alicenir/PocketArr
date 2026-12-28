@@ -106,6 +106,7 @@ export const en = {
   removeSure: 'Remove {title}? This also deletes its files from the server.',
   unreachable: "The media server isn't answering. Please try again later.",
   refused: "The media server didn't accept that. Please tell the admin.",
+  refusedWhy: "{name} didn't accept that. It says: {reason}",
   oops: 'Something went wrong. Please try again.',
 
   // Requests

@@ -55,4 +55,5 @@ Avoid:
   which makes Sonarr use the season flags (seen in Sonarr's `EpisodeMonitoredService.cs`).
 - HolyArrs, chosen seasons only: leave `addOptions.monitor` out. There, "skip" means that nothing is wanted or looked for
   (seen in `arrapi/add_choices.go`, version 1.4.19).
+- HolyArrs, folder: `rootFolderPath` is left empty unless one is set, so HolyArrs takes its default or the first usable one.
 - Queue paging uses `page` and `pageSize`.

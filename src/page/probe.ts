@@ -57,9 +57,9 @@ const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts, thoro
     for (const [kind, what, side] of [['movie', 'movies', sides.movie], ['series', 'shows', sides.series]] as [Kind, string, typeof sides.movie][]) {
       if (!side) continue;
       try {
-        const { folder } = await new Arr(kind, side).about();
+        const { folder, folders } = await new Arr(kind, side).about();
         if (!folder) return no(`Connected, but HolyArrs has no folder for ${what} yet. Add one in its settings.`);
-        works.push(`${what} in ${folder}`);
+        works.push(`${what} in ${folders > 1 ? 'the folder HolyArrs chooses' : folder}`);
       } catch (error) {
         const { message } = error as Error;
         if (/answered 404/.test(message)) return no('HolyArrs doesn\'t answer other apps yet. Switch on “Answer Seerr and Overseerr” under Settings → API Keys, and check the address.');

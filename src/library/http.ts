@@ -1,5 +1,16 @@
 import { LibraryError } from './types.ts';
 
+/** Radarr and Sonarr send a list of failed checks, the others one message. */
+function explanation(text: string): string {
+  try {
+    const answer = JSON.parse(text);
+    const said = (Array.isArray(answer) ? answer : [answer]).map((a) => a?.errorMessage ?? a?.message ?? a?.error).filter((s) => typeof s === 'string');
+    return said.join('. ');
+  } catch {
+    return '';
+  }
+}
+
 export class Api {
   readonly #base: string;
   readonly #key: string;
@@ -30,7 +41,7 @@ export class Api {
     }
     if (!response.ok) {
       const reason = response.status >= 500 || response.status === 401 ? 'unreachable' : 'refused';
-      throw new LibraryError(reason, `${this.#name} answered ${response.status} to ${method} ${path}: ${text.slice(0, 300)}`);
+      throw new LibraryError(reason, `${this.#name} answered ${response.status} to ${method} ${path}: ${text.slice(0, 300)}`, reason === 'refused' ? { name: this.#name, reason: explanation(text) || String(response.status) } : undefined);
     }
     if (!text) return undefined as T;
     try {

@@ -92,8 +92,11 @@ export interface Library {
 
 export class LibraryError extends Error {
   readonly reason: 'unreachable' | 'refused';
-  constructor(reason: 'unreachable' | 'refused', message: string) {
+  /** The server and its own explanation, for admins. */
+  readonly why: { name: string; reason: string } | undefined;
+  constructor(reason: 'unreachable' | 'refused', message: string, why?: { name: string; reason: string }) {
     super(message);
     this.reason = reason;
+    this.why = why;
   }
 }
