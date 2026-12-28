@@ -46,6 +46,16 @@ export const GROUPS: Group[] = [
   server('radarr', 'Radarr', 7878, 'Finds and downloads movies.'),
   server('sonarr', 'Sonarr', 8989, 'Finds and downloads shows.'),
   server('seerr', 'Seerr', 5055, 'Optional. Sends requests through Seerr, formerly Overseerr and Jellyseerr.'),
+  {
+    id: 'holyarrs', title: 'HolyArrs', section: 'server', canTest: true, steps: STEPS.holyarrs!, help: 'Optional. One app that takes the place of Radarr, Sonarr and Seerr. Still new, and in beta.',
+    fields: [
+      { name: 'HOLYARRS_URL', label: 'Address', placeholder: 'http://host.docker.internal:6262' },
+      { name: 'HOLYARRS_MOVIES_KEY', label: 'Key for movies', secret: true },
+      { name: 'HOLYARRS_SHOWS_KEY', label: 'Key for shows', secret: true },
+      { name: 'HOLYARRS_MOVIES_FOLDER', label: 'Folder for movies', placeholder: 'The first one', hint: 'Only needed if HolyArrs has more than one.' },
+      { name: 'HOLYARRS_SHOWS_FOLDER', label: 'Folder for shows', placeholder: 'The first one', hint: 'Only needed if HolyArrs has more than one.' },
+    ],
+  },
   server('sabnzbd', 'SABnzbd', 8080, 'Optional. Pause, resume and delete downloads from the chat.'),
   {
     id: 'telegram', title: 'Telegram', section: 'chat', canTest: true, help: 'The easiest one: free, with real buttons, ready in two minutes.', steps: STEPS.telegram!,
@@ -81,7 +91,7 @@ export const FIELDS = new Map(GROUPS.flatMap((group) => group.fields.map((field)
 
 /** Turns "RADARR_API_KEY is missing" into words that match the page. */
 export const readable = (problem: string): string =>
-  problem.startsWith('Set up Radarr') ? 'Fill in Radarr, Sonarr or Seerr'
+  problem.startsWith('Set up Radarr') ? 'Fill in Radarr, Sonarr, Seerr or HolyArrs'
     : problem.startsWith('Set up a chat app') ? 'Fill in at least one chat app'
       : problem.replace(/\b[A-Z][A-Z_]{4,}\b/g, (name) => {
         const known = FIELDS.get(name);

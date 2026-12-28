@@ -28,6 +28,7 @@ interface Row {
   created: number;
   decided: number | null;
   decided_by: string | null;
+  source: string;
 }
 
 export interface Rules { approval: boolean; movie: number; series: number }
@@ -55,6 +56,10 @@ export class Requests {
   #say(user: User) { return speak(pickLanguage(user.lang, this.#defaultLanguage)); }
   #row(id: number): Row | undefined { return this.#store.one<Row>('SELECT * FROM requests WHERE id = ?', id); }
 
+  /** Made on the server that is in use now. The others wait until that server is back. */
+  #isHere = (row: { kind: Kind; source: string }): boolean => row.source === this.#source(row.kind);
+  #source(kind: Kind): string { return this.#library.source?.(kind) ?? ''; }
+
   #seasonText(say: Context['say'], seasons: string | null): string {
     if (!seasons) return say('allSeasons');
     return (JSON.parse(seasons) as number[]).map((n) => (n === 0 ? say('specials') : say('season', { n }))).join(', ');
@@ -68,14 +73,14 @@ export class Requests {
   #insert({ from, user }: Context, item: MediaItem, status: Status, quality: Quality | null, seasons: number[] | null, watchOnly = false): number {
     const origin = JSON.stringify({ platform: from.platform, chatId: from.isPrivate ? null : from.chatId });
     return Number(this.#store.db.prepare(
-      `INSERT INTO requests (user_id, kind, key, title, poster, seasons, quality, status, origin, created, decided, watch_only) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO requests (user_id, kind, key, title, poster, seasons, quality, status, origin, created, decided, watch_only, source) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).run(user.id, item.kind, item.key, titleOf(item), item.poster ?? null, seasons && JSON.stringify(seasons), quality && JSON.stringify(quality), status, origin,
-      Date.now(), status === 'approved' ? Date.now() : null, watchOnly ? 1 : 0).lastInsertRowid);
+      Date.now(), status === 'approved' ? Date.now() : null, watchOnly ? 1 : 0, this.#source(item.kind)).lastInsertRowid);
   }
 
   /** An open request that already covers this wish. */
   #covering(kind: Kind, key: number, seasons: number[] | null): Row | undefined {
-    return this.#store.all<Row>(`SELECT * FROM requests WHERE kind = ? AND key = ? AND watch_only = 0 AND status IN ('pending', 'submitting', 'approved')`, kind, key)
+    return this.#store.all<Row>(`SELECT * FROM requests WHERE kind = ? AND key = ? AND source = ? AND watch_only = 0 AND status IN ('pending', 'submitting', 'approved')`, kind, key, this.#source(kind))
       .find((r) => {
         if (kind === 'movie' || r.seasons === null) return true;
         const has = JSON.parse(r.seasons) as number[];
@@ -125,7 +130,7 @@ export class Requests {
     const { say, user } = ctx;
     const same = this.#covering(item.kind, item.key, null);
     if (same && same.user_id !== user.id) this.#store.run('INSERT OR IGNORE INTO watchers (request_id, user_id) VALUES (?, ?)', same.id, user.id);
-    const mine = this.#store.one(`SELECT 1 FROM requests WHERE user_id = ? AND kind = ? AND key = ? AND status = 'approved'`, user.id, item.kind, item.key);
+    const mine = this.#store.one(`SELECT 1 FROM requests WHERE user_id = ? AND kind = ? AND key = ? AND source = ? AND status = 'approved'`, user.id, item.kind, item.key, this.#source(item.kind));
     if (!same && !mine) {
       const id = this.#insert(ctx, item, 'approved', null, null, true);
       // Only tell about what is new from now on.
@@ -149,7 +154,7 @@ export class Requests {
 
   pending({ say, user }: Context): Reply {
     if (!atLeast(user, 'mod')) return { notice: say('notAllowed') };
-    const waiting = this.#store.all<Row & { name: string }>(`SELECT r.*, u.name FROM requests r JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.created LIMIT 20`);
+    const waiting = this.#store.all<Row & { name: string }>(`SELECT r.*, u.name FROM requests r JOIN users u ON u.id = r.user_id WHERE r.status = 'pending' ORDER BY r.created`).filter(this.#isHere).slice(0, 20);
     if (!waiting.length) return text(say('nothingPending'));
     return { view: { text: say('pendingTitle'), buttons: rows(waiting.map((r) => ({ label: `${r.title} · ${r.name}`, action: `r:${r.id}` })), 1) } };
   }
@@ -176,6 +181,7 @@ export class Requests {
   }
 
   async #approve({ say, user }: Context, row: Row): Promise<Reply> {
+    if (!this.#isHere(row)) return { notice: say('otherServer') };
     // Only the first of two admins gets past this line.
     if (!this.#store.run(`UPDATE requests SET status = 'submitting' WHERE id = ? AND status = 'pending'`, row.id)) return onPoster(text(say('alreadyHandled', { title: row.title })), row.poster);
     try {
@@ -239,7 +245,7 @@ export class Requests {
 
   /** Looks at everything still on its way and queues alerts for what arrived. */
   async check(): Promise<void> {
-    const open = this.#store.all<Row>(`SELECT * FROM requests WHERE status = 'approved' ORDER BY id`);
+    const open = this.#store.all<Row>(`SELECT * FROM requests WHERE status = 'approved' ORDER BY id`).filter(this.#isHere);
     const groups = Map.groupBy(open, (r) => `${r.kind}:${r.key}`);
     for (const group of groups.values()) {
       const { kind, key, title } = group[0]!;

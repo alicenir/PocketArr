@@ -5,6 +5,8 @@ export interface ArrConfig {
   url: string;
   apiKey: string;
   rootFolder?: string | undefined;
+  /** HolyArrs answers like Radarr at /radarr and like Sonarr at /sonarr, with a few differences. */
+  holyarrs?: boolean;
 }
 
 interface ArrImage { coverType: string; remoteUrl?: string }
@@ -83,9 +85,11 @@ function minutes(time = ''): number {
 const FRESH_FOR = 3000;
 const MAX_WAIT = 4000;
 
-/** Talks to Radarr (movies) or Sonarr (series). Their APIs are the same apart from a few names. */
+/** Talks to Radarr (movies) or Sonarr (series), or to HolyArrs in their place. Their APIs are the same apart from a few names. */
 export class Arr {
   readonly kind: Kind;
+  readonly name: string;
+  readonly #isHoly: boolean;
   readonly #api: Api;
   readonly #path: string;
   readonly #idName: 'tmdbId' | 'tvdbId';
@@ -94,11 +98,15 @@ export class Arr {
 
   constructor(kind: Kind, config: ArrConfig) {
     this.kind = kind;
-    this.#api = new Api(kind === 'movie' ? 'Radarr' : 'Sonarr', config.url, '/api/v3', config.apiKey);
+    this.#isHoly = !!config.holyarrs;
+    this.name = this.#isHoly ? 'HolyArrs' : kind === 'movie' ? 'Radarr' : 'Sonarr';
+    this.#api = new Api(this.name, config.url, '/api/v3', config.apiKey);
     this.#path = kind === 'movie' ? '/movie' : '/series';
     this.#idName = kind === 'movie' ? 'tmdbId' : 'tvdbId';
     this.#rootFolder = config.rootFolder;
   }
+
+  get source(): string { return this.#isHoly ? 'holyarrs' : ''; }
 
   /** The program's own name and version, and where it saves. */
   async about(): Promise<{ name: string; version: string; folder: string }> {
@@ -141,7 +149,7 @@ export class Arr {
   async #root(): Promise<string> {
     if (this.#rootFolder) return this.#rootFolder;
     const [first] = await this.#api.get<{ path: string }[]>('/rootfolder');
-    if (!first) throw new LibraryError('refused', `No root folder is set in ${this.kind === 'movie' ? 'Radarr' : 'Sonarr'}`);
+    if (!first) throw new LibraryError('refused', `No root folder is set in ${this.name}`);
     return first.path;
   }
 
@@ -171,8 +179,8 @@ export class Arr {
         languageProfileId: await this.#languageProfile(),
         seasonFolder: true,
         seasons: (raw.seasons ?? []).map((s) => ({ ...s, monitored: seasons ? seasons.includes(s.seasonNumber) : s.seasonNumber > 0 })),
-        // "skip" tells Sonarr to follow the season choices above.
-        addOptions: { monitor: seasons ? 'skip' : 'all', searchForMissingEpisodes: true },
+        // "skip" tells Sonarr to follow the season choices above. HolyArrs would then want nothing at all, and follows them without it.
+        addOptions: { ...(seasons && this.#isHoly ? {} : { monitor: seasons ? 'skip' : 'all' }), searchForMissingEpisodes: true },
       },
     });
   }
@@ -264,6 +272,7 @@ export class ArrLibrary implements Library {
   kinds(): Kind[] {
     return [...(this.#movie ? ['movie' as const] : []), ...(this.#series ? ['series' as const] : [])];
   }
+  source(kind: Kind): string { return (kind === 'movie' ? this.#movie : this.#series)?.source ?? ''; }
   search(kind: Kind, term: string): Promise<MediaItem[]> { return this.#for(kind).search(term); }
   get(kind: Kind, key: number): Promise<MediaItem | null> { return this.#for(kind).get(key); }
   /** null when it isn't in the library, or nothing is set up for this kind. */

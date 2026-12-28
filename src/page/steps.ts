@@ -23,8 +23,19 @@ export const STEPS: Record<string, string[]> = {
     'For the address, use `http://host.docker.internal:5055` if Seerr runs on the same computer, or its address on your network, such as `http://192.168.1.50:5055`.',
     'Keep Radarr and Sonarr filled in as well. Without them the bot can\'t show what is downloading.',
   ],
+  holyarrs: [
+    'Skip this if you are happy with Radarr and Sonarr. HolyArrs is new and in beta, so try it next to them first, with its own folders.',
+    'As soon as you save this, the bot uses HolyArrs instead of Radarr, Sonarr and Seerr. Press **Remove** here to go back. Requests that are still open wait on the server they were made on.',
+    'In HolyArrs, open **Settings → API Keys** and find the card **Requests from Seerr and Overseerr**. Switch on **Answer Seerr and Overseerr**.',
+    'Press **Make key** next to **Movies**, and paste the key below at once, because HolyArrs shows it only once. Do the same with **Shows**. Keys from other places in HolyArrs don\'t work here.',
+    'If the bot may delete files when you remove a title, also switch on **Let these apps delete files**. Without it, the files stay.',
+    `For the address, use what fits, without \`/radarr\` or \`/sonarr\` at the end:
+- HolyArrs runs in Docker or on the same computer as PocketArr: \`http://host.docker.internal:6262\`
+- It runs on another computer or NAS: its address on your network, such as \`http://192.168.1.50:6262\``,
+    'The bot shows no trailer, director or cast with HolyArrs, because HolyArrs doesn\'t pass them on.',
+  ],
   sabnzbd: [
-    'Skip this if you don\'t use SABnzbd. Radarr and Sonarr must already send their downloads to it.',
+    'Skip this if you don\'t use SABnzbd. Radarr and Sonarr, or HolyArrs, must already send their downloads to it.',
     'Open SABnzbd in your browser, press the **gear** and open **General**.',
     'Copy the **API Key** and paste it below. Don\'t use the **NZB Key**, because it can only add downloads.',
     'For the address, use the number of the computer on your network, such as `http://192.168.1.50:8080`. SABnzbd often refuses names such as `host.docker.internal`.',

@@ -1,8 +1,8 @@
 # PocketArr
 
-Your media server in your pocket. Ask for movies and shows from Radarr and Sonarr in Telegram or Discord.
+Your media server in your pocket. Ask for movies and shows from Radarr and Sonarr, or HolyArrs, in Telegram or Discord.
 
-**Status: first version.** In use with Telegram, Radarr, Sonarr, Seerr and Claude. Discord, SABnzbd and the AI services other than Claude are tested only against pretend servers so far.
+**Status: first version.** In use with Telegram, Radarr, Sonarr, Seerr and Claude. Discord, SABnzbd, HolyArrs and the AI services other than Claude are tested only against pretend servers so far.
 
 - Pick from a list or go straight to a card with banner, rating, cast and trailer. Choose seasons and quality, and save your own default
 - Optional, with an AI (Claude, OpenAI, Gemini, OpenRouter, Ollama on your own computer, and others): describe a title you forgot, or ask for ideas such as *five great mafia movies* and pick from their posters
@@ -18,7 +18,7 @@ Your media server in your pocket. Ask for movies and shows from Radarr and Sonar
 
 ## Install
 
-You need [Docker](https://docs.docker.com/get-docker/), and Radarr, Sonarr or Seerr.
+You need [Docker](https://docs.docker.com/get-docker/), and Radarr, Sonarr, Seerr or HolyArrs.
 
 Using Portainer? Follow the [Portainer steps](docs/PORTAINER.md) instead.
 
@@ -87,7 +87,7 @@ npm test
 npm run typecheck
 ```
 
-- `src/library`: Radarr, Sonarr, Seerr and SABnzbd
+- `src/library`: Radarr, Sonarr, Seerr, HolyArrs and SABnzbd
 - `src/core`: what the bot answers, the same for every app
 - `src/adapters`: one file per chat app
 - `src/lang`: one file per language

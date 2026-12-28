@@ -90,6 +90,10 @@ export class Runtime {
     }
     const arr = new ArrLibrary(config.radarr, config.sonarr);
     const library = config.seerr ? new SeerrLibrary(config.seerr, arr) : arr;
+    // Buttons on older cards belong to the server that made them.
+    const source = config.seerr ? 'seerr' : `${arr.source('movie')}/${arr.source('series')}`;
+    if (this.store.setting('source', source) !== source) this.store.run('DELETE FROM sessions');
+    this.store.setSetting('source', source);
     const sabnzbd = config.sabnzbd && new Sabnzbd(config.sabnzbd);
     const engine = new Engine(this.store, library, { defaultLanguage: config.language, log: this.#log, ai: config.ai && new Ai(config.ai, this.#log), sabnzbd });
     for (const kind of library.kinds()) {

@@ -15,6 +15,7 @@ Status: all five steps below are built and tested against pretend servers. Not y
 - New TypeScript code in one Docker container: a shared core with a small adapter per chat app.
 - People join with a one-time invite code instead of a shared password, and can link their other chat apps.
 - Connects directly to Radarr and Sonarr, or to Seerr. Both are supported.
+- HolyArrs can take the place of all three (added 2026-12-28), through the addresses where it answers like Radarr and Sonarr. While it is filled in, the others are not used. Requests and hidden qualities belong to the server they were made on, because the ids differ.
 
 - Approval for members is on at first, with limits of 10 movies and 5 shows per member in 7 days.
 - Plain sentences are read by fixed rules. An AI is optional and only asked when those words aren't a title.
@@ -31,7 +32,8 @@ Status: all five steps below are built and tested against pretend servers. Not y
 
 ### Still to do
 
-- Try it with real Discord and SABnzbd.
+- Try it with real Discord, SABnzbd and HolyArrs.
+- Maybe: read trailer, director and cast from HolyArrs' own API. The Radarr and Sonarr one leaves them out.
 - Try the Portainer files in Portainer.
 - Maybe: manage people, invites and requests on the setup page. Chat covers this today.
 - Have native speakers read the Hebrew, Arabic, Russian and Spanish texts.
@@ -51,4 +53,6 @@ Avoid:
 
 - Sonarr, chosen seasons only: set `monitored` on each season and send `addOptions.monitor = "skip"`,
   which makes Sonarr use the season flags (seen in Sonarr's `EpisodeMonitoredService.cs`).
+- HolyArrs, chosen seasons only: leave `addOptions.monitor` out. There, "skip" means that nothing is wanted or looked for
+  (seen in `arrapi/add_choices.go`, version 1.4.19).
 - Queue paging uses `page` and `pageSize`.

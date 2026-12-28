@@ -12,7 +12,7 @@ export interface Season {
 
 export interface MediaItem {
   kind: Kind;
-  /** The id the library uses: TMDB for movies, TVDB (Sonarr) or TMDB (Seerr) for series. */
+  /** The id the library uses: TMDB for movies, TVDB (Sonarr, HolyArrs) or TMDB (Seerr) for series. */
   key: number;
   title: string;
   year?: number | undefined;
@@ -78,6 +78,8 @@ export interface Library {
   /** Where the logo of a title is, when searching doesn't tell. */
   logo?(item: MediaItem): Promise<string | undefined>;
   kinds(): Kind[];
+  /** Which set of ids and qualities this uses. Requests made on one can't be followed on another. */
+  source?(kind: Kind): string;
   search(kind: Kind, term: string, lang: string): Promise<MediaItem[]>;
   /** null when the title no longer exists anywhere. Throws when the server can't be reached. */
   get(kind: Kind, key: number, lang: string): Promise<MediaItem | null>;

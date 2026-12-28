@@ -216,7 +216,7 @@ it('forgets WhatsApp when an older database is opened', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'pocketarr-')), 'old.db');
   const old = new Store(file);
   // Back to how it was before.
-  old.db.exec('CREATE TABLE menus (person_id TEXT PRIMARY KEY, actions TEXT NOT NULL, updated INTEGER NOT NULL); CREATE TABLE seen_messages (id TEXT PRIMARY KEY, at INTEGER NOT NULL); PRAGMA user_version = 4;');
+  old.db.exec('CREATE TABLE menus (person_id TEXT PRIMARY KEY, actions TEXT NOT NULL, updated INTEGER NOT NULL); CREATE TABLE seen_messages (id TEXT PRIMARY KEY, at INTEGER NOT NULL); ALTER TABLE requests DROP COLUMN source; PRAGMA user_version = 4;');
   const both = old.addUser('Both', 'user');
   old.addIdentity('telegram', '1', both, '1');
   const boss = old.addUser('Boss', 'admin');

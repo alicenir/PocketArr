@@ -76,7 +76,7 @@ export class Engine {
     this.outbox = new Outbox(store, this.#log);
     this.requests = new Requests(store, library, this.outbox, this.defaultLanguage, this.#log);
     this.downloads = new Downloads(library, options.sabnzbd, this.#log);
-    this.progress = new Progress(store, this.downloads, this.outbox, this.defaultLanguage, this.#log);
+    this.progress = new Progress(store, this.downloads, this.outbox, this.defaultLanguage, this.#log, (kind) => library.source?.(kind) ?? '');
     this.cards = new Cards(store, library, this.qualities, this.requests);
   }
 

@@ -1,7 +1,7 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import type { Web, WebRequest, WebResponse } from '../adapters/web.ts';
-import type { Env } from '../config.ts';
+import { readHolyarrs, type Env } from '../config.ts';
 import { randomCode } from '../core/store.ts';
 import { readAi } from '../core/vendors.ts';
 import type { AppName, Runtime } from '../runtime.ts';
@@ -166,7 +166,10 @@ export class Page {
   async #status() {
     const settings = this.#runtime.settings();
     const used = GROUPS.filter((g) => g.canTest && this.#isUsed(g, settings));
+    const holy = readHolyarrs((name) => settings[name]?.trim() || undefined);
+    const replaced: Record<string, unknown> = { radarr: holy.movie, sonarr: holy.series, seerr: holy.movie ?? holy.series };
     const services = await Promise.all(used.map(async (group) => {
+      if (replaced[group.id]) return { id: group.id, title: group.title, ok: true, idle: true, text: 'Not used now, because HolyArrs takes its place.' };
       const result = await this.#look(group.id, group.fields.map((f) => settings[f.name] ?? '').join('\n'));
       const problem = result.ok && group.section === 'chat' ? this.#runtime.appProblem(group.id as AppName) : null;
       return { id: group.id, title: group.title, ...result, ...(problem === 'connecting' ? { ok: false, waiting: true, text: 'Connecting…' } : problem ? { ok: false, text: `The bot isn't answering here yet: ${problem}` } : {}) };

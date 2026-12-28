@@ -47,6 +47,8 @@ const MIGRATIONS = [
      '$.WHATSAPP_MODE', '$.WAHA_URL', '$.WAHA_API_KEY', '$.WAHA_SESSION',
      '$.WHATSAPP_PHONE_NUMBER_ID', '$.WHATSAPP_ACCESS_TOKEN', '$.WHATSAPP_VERIFY_TOKEN', '$.WHATSAPP_APP_SECRET',
      '$.WHATSAPP_TEMPLATE', '$.WHATSAPP_TEMPLATE_LANGUAGE') WHERE key = 'config';`,
+  // Which server a request belongs to, see Library.source.
+  `ALTER TABLE requests ADD COLUMN source TEXT NOT NULL DEFAULT '';`,
 ];
 
 export interface Code { role: Role | null; name: string | null; user_id: number | null }

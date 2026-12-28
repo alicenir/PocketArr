@@ -68,6 +68,30 @@ You need a Discord server where you have the **Manage Server** permission. Creat
 7. On the setup page, paste the token under **Discord**. Press **Test and save**.
 8. In your server, type `/`. PocketArr's commands should be in the list.
 
+## HolyArrs instead of Radarr, Sonarr and Seerr
+
+[HolyArrs](https://holyarrs.com) is one app that does the work of all three. **It is new and in beta**, so its makers suggest
+running it next to what you have. These steps follow its documentation for version 1.4.19 and have not been tried yet.
+
+1. Install HolyArrs with its [own guide](https://docs.holyarrs.com/start/install/). While you try it, give it its own folders,
+   so that two apps don't manage the same files.
+2. In HolyArrs, open **Settings → API Keys** and find the card **Requests from Seerr and Overseerr**.
+3. Switch on **Answer Seerr and Overseerr**.
+4. Press **Make key** next to **Movies** and copy the key. HolyArrs shows it only once. Do the same next to **Shows**.
+5. On PocketArr's setup page, open **Servers → HolyArrs**. Paste both keys and the address, such as `http://192.168.1.50:6262`,
+   without `/radarr` or `/sonarr`.
+6. Press **Test and save**. From now on the bot uses HolyArrs. You can leave the other servers filled in.
+
+**To go back:** press **Remove** under HolyArrs. The bot uses Radarr, Sonarr and Seerr again.
+
+Good to know:
+
+- With only one of the two keys, the other kind still goes to Radarr or Sonarr. Seerr isn't used at all.
+- Requests that are still open when you switch wait on the server they were made on. Their alerts come only when you go back.
+- People choose their default quality again. Qualities you hid with `/qualities` have to be hidden again for HolyArrs.
+- **Remove** in the chat leaves the files, unless you switch on **Let these apps delete files** on the same card in HolyArrs.
+- There is no trailer button, director or cast, because HolyArrs doesn't pass them on.
+
 ## Inviting people
 
 1. As the admin, send the bot `/invite Dana`. You get a code that works once, within 7 days.
@@ -170,8 +194,9 @@ Change it with `/language`.
 | What you see | What to try |
 |---|---|
 | The bot never answers | Open the setup page. **Overview** shows which app or server isn't connected |
-| Any app: "The media server isn't answering" | Check the Radarr, Sonarr or Seerr address and key. The log says which one fails when PocketArr starts |
+| Any app: "The media server isn't answering" | Check the address and key of Radarr, Sonarr, Seerr or HolyArrs. The log says which one fails when PocketArr starts |
 | Setup page: "SABnzbd doesn't accept this name as an address" | Use the computer's IP address. Or in SABnzbd, open **Config → Special** and add the name to **host_whitelist** |
+| Setup page: "HolyArrs doesn't answer other apps yet" | Switch on **Answer Seerr and Overseerr** in HolyArrs, under **Settings → API Keys** |
 | No pause or delete buttons under `/queue` | Only admins and moderators see them, and only for downloads that are in SABnzbd. Once a download is being unpacked, it can no longer be paused |
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |

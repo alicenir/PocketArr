@@ -61,6 +61,7 @@ export const es: Strings = {
   inLibraryReady: '✅ Lista para ver',
   inLibraryWaiting: '⏳ Ya se pidió, aún no está lista',
   expired: 'Esta búsqueda es muy antigua. Busca otra vez.',
+  otherServer: 'Esto se pidió en otro servidor. Hay que pedirlo de nuevo.',
   notYours: 'Esta tarjeta es de otra persona. Haz tu propia búsqueda.',
   cancelled: 'Cancelado.',
 

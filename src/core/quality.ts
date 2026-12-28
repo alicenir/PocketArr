@@ -15,7 +15,9 @@ export class Qualities {
     this.#library = library;
   }
 
-  #blocked(kind: Kind): number[] { return this.#store.setting<number[]>(`blocked_${kind}`, []); }
+  /** Another server has other qualities under the same numbers. */
+  #blockedName(kind: Kind): string { return ['blocked', kind, this.#library.source?.(kind)].filter(Boolean).join('_'); }
+  #blocked(kind: Kind): number[] { return this.#store.setting<number[]>(this.#blockedName(kind), []); }
 
   async allowed(user: User, kind: Kind): Promise<Quality[]> {
     const all = await this.#library.qualities(kind);
@@ -89,7 +91,7 @@ export class Qualities {
       const next = blocked.includes(Number(id)) ? blocked.filter((b) => b !== Number(id)) : [...blocked, Number(id)];
       const all = await this.#library.qualities(chosen);
       if (all.every((q) => next.includes(q.id))) return { notice: ctx.say('lastQuality') };
-      this.#store.setSetting(`blocked_${chosen}`, next);
+      this.#store.setSetting(this.#blockedName(chosen), next);
     }
     return { view: await this.#permissions(ctx, chosen) };
   }

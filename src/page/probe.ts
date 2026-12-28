@@ -1,9 +1,10 @@
-import type { Env } from '../config.ts';
+import { readHolyarrs, type Env } from '../config.ts';
 import { Ai } from '../core/ai.ts';
 import { listModels, readAi, vendor, type AiConfig } from '../core/vendors.ts';
 import { Arr } from '../library/arr.ts';
 import { Sabnzbd } from '../library/sabnzbd.ts';
 import { SeerrLibrary } from '../library/seerr.ts';
+import type { Kind } from '../library/types.ts';
 
 export interface Result { ok: boolean; text: string; link?: [label: string, url: string] }
 
@@ -48,6 +49,27 @@ export async function models(settings: Env, hosts: Hosts = HOSTS): Promise<{ mod
 const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts, thorough: boolean) => Promise<Result>> = {
   radarr: (get) => arr('movie', 'Radarr', get),
   sonarr: (get) => arr('series', 'Sonarr', get),
+
+  async holyarrs(get) {
+    const sides = readHolyarrs((name) => get(name) || undefined);
+    if (!get('HOLYARRS_URL') || (!sides.movie && !sides.series)) return no('Fill in the address and at least one key first.');
+    const works: string[] = [];
+    for (const [kind, what, side] of [['movie', 'movies', sides.movie], ['series', 'shows', sides.series]] as [Kind, string, typeof sides.movie][]) {
+      if (!side) continue;
+      try {
+        const { folder } = await new Arr(kind, side).about();
+        if (!folder) return no(`Connected, but HolyArrs has no folder for ${what} yet. Add one in its settings.`);
+        works.push(`${what} in ${folder}`);
+      } catch (error) {
+        const { message } = error as Error;
+        if (/answered 404/.test(message)) return no('HolyArrs doesn\'t answer other apps yet. Switch on “Answer Seerr and Overseerr” under Settings → API Keys, and check the address.');
+        if (/answered 401/.test(message)) return no(`HolyArrs answered, but the key for ${what} is wrong. Check that the two keys aren't swapped.`);
+        if (/answered 403/.test(message)) return no(`HolyArrs knows the key for ${what}, but whoever made it may not manage the library.`);
+        return no(explain(error, 'HolyArrs', get('HOLYARRS_URL')));
+      }
+    }
+    return { ok: true, text: `Connected to HolyArrs. Saves ${works.join(' and ')}.${works.length < 2 ? ` There is no key for ${sides.movie ? 'shows' : 'movies'}.` : ''}` };
+  },
 
   async seerr(get) {
     if (!get('SEERR_URL') || !get('SEERR_API_KEY')) return no('Fill in the address and the key first.');

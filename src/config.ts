@@ -5,6 +5,7 @@ import type { ArrConfig } from './library/arr.ts';
 export interface Config {
   language: string;
   checkSeconds: number;
+  /** Radarr and Sonarr, or HolyArrs in their place. */
   radarr?: ArrConfig;
   sonarr?: ArrConfig;
   seerr?: { url: string; apiKey: string };
@@ -24,26 +25,48 @@ export class ConfigError extends Error {
 
 export type Env = Record<string, string | undefined>;
 
+/** HolyArrs in the place of Radarr and Sonarr, as far as there is a key for each. */
+export function readHolyarrs(get: (name: string) => string | undefined): { movie?: ArrConfig; series?: ArrConfig } {
+  // People may copy the address with the ending that is meant for other apps.
+  const base = (get('HOLYARRS_URL') ?? '').replace(/\/+$/, '').replace(/\/(radarr|sonarr)$/i, '');
+  const side = (path: string, name: string): ArrConfig | undefined => {
+    const apiKey = get(`HOLYARRS_${name}_KEY`);
+    return apiKey ? { url: `${base}/${path}`, apiKey, rootFolder: get(`HOLYARRS_${name}_FOLDER`), holyarrs: true } : undefined;
+  };
+  const [movie, series] = [side('radarr', 'MOVIES'), side('sonarr', 'SHOWS')];
+  return { ...(movie && { movie }), ...(series && { series }) };
+}
+
 /** Reads the settings and explains every mistake at once, by the setting's name. */
 export function readConfig(env: Env): Config {
   const problems: string[] = [];
   const get = (name: string) => env[name]?.trim() || undefined;
 
+  const checkUrl = (name: string, url: string | undefined): void => {
+    if (!url) problems.push(`${name}_URL is missing`);
+    else if (!/^https?:\/\//.test(url) || !URL.canParse(url)) problems.push(`${name}_URL must start with http:// or https://`);
+  };
   const server = (name: string): ArrConfig | undefined => {
     const url = get(`${name}_URL`);
     const apiKey = get(`${name}_API_KEY`);
     if (!url && !apiKey) return undefined;
-    if (!url) problems.push(`${name}_URL is missing`);
-    else if (!/^https?:\/\//.test(url) || !URL.canParse(url)) problems.push(`${name}_URL must start with http:// or https://`);
+    checkUrl(name, url);
     if (!apiKey) problems.push(`${name}_API_KEY is missing`);
     return { url: url ?? '', apiKey: apiKey ?? '', rootFolder: get(`${name}_ROOT_FOLDER`) };
   };
 
-  const radarr = server('RADARR');
-  const sonarr = server('SONARR');
-  const seerr = server('SEERR');
+  const holy = readHolyarrs(get);
+  if (get('HOLYARRS_URL') || holy.movie || holy.series) {
+    checkUrl('HOLYARRS', get('HOLYARRS_URL'));
+    if (!holy.movie && !holy.series) problems.push('HOLYARRS_MOVIES_KEY or HOLYARRS_SHOWS_KEY is missing');
+  }
+  const [oldRadarr, oldSonarr, oldSeerr] = [server('RADARR'), server('SONARR'), server('SEERR')];
+  const radarr = holy.movie ?? oldRadarr;
+  const sonarr = holy.series ?? oldSonarr;
+  // Seerr would send the requests to the old servers.
+  const seerr = holy.movie || holy.series ? undefined : oldSeerr;
   const sabnzbd = server('SABNZBD');
-  if (!radarr && !sonarr && !seerr) problems.push('Set up Radarr, Sonarr or Seerr, for example RADARR_URL and RADARR_API_KEY');
+  if (!radarr && !sonarr && !seerr) problems.push('Set up Radarr, Sonarr, Seerr or HolyArrs, for example RADARR_URL and RADARR_API_KEY');
 
   const telegramToken = get('TELEGRAM_BOT_TOKEN');
   const discordToken = get('DISCORD_BOT_TOKEN');

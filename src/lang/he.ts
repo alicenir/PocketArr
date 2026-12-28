@@ -61,6 +61,7 @@ export const he: Strings = {
   inLibraryReady: '✅ מוכן לצפייה',
   inLibraryWaiting: '⏳ כבר ביקשו, עוד לא מוכן',
   expired: 'החיפוש הזה ישן מדי. חפשו שוב.',
+  otherServer: 'הבקשה הזו נעשתה בשרת אחר. צריך לבקש שוב.',
   notYours: 'הכרטיס הזה שייך למישהו אחר. עשו חיפוש משלכם.',
   cancelled: 'בוטל.',
 

@@ -61,6 +61,7 @@ export const ar: Strings = {
   inLibraryReady: '✅ جاهز للمشاهدة',
   inLibraryWaiting: '⏳ مطلوب، لم يجهز بعد',
   expired: 'هذا البحث قديم جدا. ابحث مرة أخرى.',
+  otherServer: 'تم هذا الطلب على خادم آخر. يُرجى طلبه من جديد.',
   notYours: 'هذه البطاقة لشخص آخر. قم ببحثك الخاص.',
   cancelled: 'تم الإلغاء.',
 

@@ -64,6 +64,7 @@ export const en = {
   inLibraryReady: '✅ Ready to watch',
   inLibraryWaiting: '⏳ Asked for, not ready yet',
   expired: 'This search is too old. Please search again.',
+  otherServer: 'This was asked for on another server. Please ask for it again.',
   notYours: 'This card belongs to someone else. Search for your own.',
   cancelled: 'Cancelled.',
 

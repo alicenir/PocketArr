@@ -128,11 +128,12 @@ function chip(g) {
   if (!isFilledIn(g)) return el('span', { className: 'chip' }, 'Not set up');
   if (!service) return el('span', { className: 'chip' }, 'Checking…');
   if (service.waiting) return el('span', { className: 'chip' }, 'Connecting…');
+  if (service.idle) return el('span', { className: 'chip' }, 'Not used now');
   return el('span', { className: `chip ${service.ok ? 'good' : 'bad'}` }, service.ok ? '✓ Connected' : '✗ Problem');
 }
 
 /** How a service is doing. */
-const answerOf = (s) => el('p', { className: s.ok ? 'good' : s.waiting ? 'quiet' : 'bad' }, s.text, s.link && ' ', s.link && outside(s.link));
+const answerOf = (s) => el('p', { className: s.waiting || s.idle ? 'quiet' : s.ok ? 'good' : 'bad' }, s.text, s.link && ' ', s.link && outside(s.link));
 
 /** Steps, fields and buttons for one service. `saved` runs after a successful save. */
 function serviceForm(g, saved) {
@@ -255,7 +256,7 @@ function serviceCard(g, open, saved) {
   const body = el('div', { className: 'body' });
   const card = el('details', { className: 'card', open, id: `s-${g.id}` },
     el('summary', {}, badge(g), el('span', { className: 'name' }, el('strong', {}, g.title), el('span', { className: 'quiet' }, g.help)),
-      g.id !== 'language' && follow(() => [isFilledIn(g), serviceOf(g.id)?.ok, serviceOf(g.id)?.waiting], () => chip(g))),
+      g.id !== 'language' && follow(() => [isFilledIn(g), serviceOf(g.id)?.ok, serviceOf(g.id)?.waiting, serviceOf(g.id)?.idle], () => chip(g))),
     body);
   const fill = () => { if (card.open && !body.firstChild) body.append(serviceForm(g, saved)); };
   card.addEventListener('toggle', fill);
@@ -334,7 +335,7 @@ function showHome(page) {
 
 const STEPS = ['Servers', 'Chat app', 'Admin', 'Try it'];
 /** Servers the quick start doesn't open by itself. */
-const OPTIONAL = ['seerr', 'sabnzbd'];
+const OPTIONAL = ['seerr', 'holyarrs', 'sabnzbd'];
 let step = 0;
 let picked = null;
 
@@ -353,8 +354,9 @@ function showStart() {
 
   if (step === 0) {
     const servers = inSection('server');
-    const next = servers.find((g) => !isFilledIn(g) && !OPTIONAL.includes(g.id));
-    page.append(el('h1', {}, 'Connect your servers'), el('p', { className: 'lead' }, 'PocketArr passes requests on to Radarr for movies and Sonarr for shows. Fill in the ones you use.'),
+    const holy = servers.some((g) => g.id === 'holyarrs' && isFilledIn(g));
+    const next = holy ? null : servers.find((g) => !isFilledIn(g) && !OPTIONAL.includes(g.id));
+    page.append(el('h1', {}, 'Connect your servers'), el('p', { className: 'lead' }, 'PocketArr passes requests on to Radarr for movies and Sonarr for shows, or to HolyArrs for both. Fill in the ones you use.'),
       ...servers.map((g) => serviceCard(g, g === next, again)));
     foot('Next: chat app', servers.some((g) => g.id !== 'sabnzbd' && isFilledIn(g)), 'Connect at least one server to go on.');
   } else if (step === 1) {
