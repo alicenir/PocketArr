@@ -1,17 +1,25 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, EmbedBuilder, Events, GatewayIntentBits, InteractionContextType, Locale, MessageFlags, Partials,
-  SlashCommandBuilder, StringSelectMenuBuilder, escapeMarkdown,
-  type ChatInputCommandInteraction, type Interaction, type Message, type MessageComponentInteraction,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, ContainerBuilder, DiscordAPIError, Events, GatewayIntentBits, InteractionContextType, Locale,
+  MediaGalleryBuilder, MessageFlags, Partials, RESTJSONErrorCodes, SlashCommandBuilder, StringSelectMenuBuilder, TextDisplayBuilder, escapeMarkdown,
+  type ChatInputCommandInteraction, type Interaction, type Message, type MessageActionRowComponentBuilder, type MessageComponentInteraction,
 } from 'discord.js';
 import { COMMANDS, type Command, type Engine } from '../core/engine.ts';
 import { rows } from '../core/context.ts';
 import type { Button, Incoming, View } from '../core/types.ts';
 import { languages } from '../lang/index.ts';
 import { collage } from './collage.ts';
+import { paint } from './drawing.ts';
 
 const MAX_ROWS = 5;
 const PER_ROW = 5;
 const PER_MENU = 25;
+/** All the words of one message together. */
+const MAX_WORDS = 4000;
+/** How many messages we remember the picture of. */
+const KEEP = 50;
+const PICTURE = 'pocketarr.jpg';
+/** The edge of a card: blue, yellow for what was asked for, green for what can be watched. */
+const EDGE = { none: 0x5865f2, waiting: 0xf0b232, ready: 0x23a55a };
 
 const cut = (s: string, max: number) => (s.length <= max ? s : `${s.slice(0, max - 1).trimEnd()}…`);
 
@@ -43,11 +51,11 @@ export function slashCommands() {
 }
 
 /** Discord allows five rows of five buttons. Longer lists become menus. */
-function components(buttons: Button[][]) {
+function components(buttons: Button[][]): ActionRowBuilder<MessageActionRowComponentBuilder>[] {
   const all = buttons.flat();
   if (all.length > MAX_ROWS * PER_ROW) {
     return rows(all.filter((b) => b.action), PER_MENU).slice(0, MAX_ROWS).map((group, i) =>
-      new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
+      new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
         new StringSelectMenuBuilder().setCustomId(`menu${i}`).setPlaceholder(cut(`${group[0]!.label} … ${group.at(-1)!.label}`, 150))
           .addOptions(group.map((b) => ({ label: cut(b.label, 100), value: b.action! })))));
   }
@@ -62,38 +70,37 @@ function components(buttons: Button[][]) {
     layout = best < 0 ? rows(all, PER_ROW) : [...layout.slice(0, best), [...layout[best]!, ...layout[best + 1]!], ...layout.slice(best + 2)];
   }
   return layout.map((row) =>
-    new ActionRowBuilder<ButtonBuilder>().addComponents(row.map((b) => {
+    new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(row.map((b) => {
       const button = new ButtonBuilder().setLabel(cut(b.number ? `${b.number}. ${b.label}` : b.label, 80));
       return b.url ? button.setStyle(ButtonStyle.Link).setURL(b.url) : button.setStyle(b.tone === 'main' ? ButtonStyle.Primary : b.tone === 'danger' ? ButtonStyle.Danger : ButtonStyle.Secondary).setCustomId(b.action ?? 'none');
     })));
 }
 
-export function toMessage(view: View) {
-  const card = !!(view.title || view.photo);
-  const words = [view.text, view.details, view.about].filter(Boolean).join('\n\n');
-  const description = cut(escapeMarkdown(words), 4096);
-  const embed = card ? new EmbedBuilder().setDescription(description || null) : null;
-  if (view.title) embed?.setTitle(cut(view.title, 256));
-  if (view.photo) embed?.setImage(view.photo);
-  return {
-    content: card ? '' : cut(escapeMarkdown(view.text), 2000),
-    embeds: embed ? [embed] : [],
-    components: components(view.buttons ?? []),
-    allowedMentions: { parse: [] },
-  };
+const safe = (words: string) => escapeMarkdown(words, { heading: true, maskedLink: true });
+
+/** One card. `picture` is an address, or `attachment://` and the name of a file that is sent along. */
+export function toMessage(view: View, picture = view.photo) {
+  const card = new ContainerBuilder().setAccentColor(EDGE[view.state ?? 'none']);
+  if (picture) card.addMediaGalleryComponents(new MediaGalleryBuilder().addItems({ media: { url: picture } }));
+  const title = view.title ? `## ${cut(safe(view.title.replace(/\s+/g, ' ')), 256)}` : '';
+  const text = view.state && view.text && !view.title ? `**${safe(view.text)}**` : safe(view.text);
+  const words = cut([title, text, safe(view.details ?? ''), safe(view.about ?? '')].filter(Boolean).join('\n\n').replace(/^(## .*)\n\n/, '$1\n'), MAX_WORDS);
+  if (words) card.addTextDisplayComponents(new TextDisplayBuilder().setContent(words));
+  card.addActionRowComponents(...components(view.compact ?? view.buttons ?? []));
+  // Discord doesn't take a card with nothing in it.
+  if (!card.components.length) card.addTextDisplayComponents(new TextDisplayBuilder().setContent('…'));
+  return { components: [card], flags: MessageFlags.IsComponentsV2 as const, allowedMentions: { parse: [] } };
 }
 
-/** The same, with the picture of posters when there is one. */
-async function withPicture(view: View) {
-  const made = view.posters && (await collage(view.posters));
-  return made ? { ...toMessage({ ...view, photo: 'attachment://posters.jpg' }), files: [{ attachment: made, name: 'posters.jpg' }] } : toMessage(view);
-}
+const withFile = (view: View, file: Buffer) => ({ ...toMessage(view, `attachment://${PICTURE}`), files: [{ attachment: file, name: PICTURE }] });
 
 export class Discord {
   readonly client: Client;
   readonly #engine: Engine;
   readonly #token: string;
   readonly #log: (message: string) => void;
+  /** The pictures we made, by message, because Discord wants them again with every change. */
+  readonly #pictures = new Map<string, Buffer>();
 
   constructor(engine: Engine, token: string, options: { api?: string; log?: (message: string) => void } = {}) {
     this.#engine = engine;
@@ -109,11 +116,44 @@ export class Discord {
     this.client.on(Events.MessageCreate, (message) => { void this.#guard(() => this.#message(message)); });
     this.client.on(Events.Error, (error) => this.#log(`Discord: ${error.message}`));
     engine.outbox.apps.set('discord', async (to, view) => {
-      if (!to.group) return void (await this.client.users.send(to.personId, await withPicture(view)));
+      if (!to.group) return this.#send(view, (message) => this.client.users.send(to.personId, message));
       const channel = await this.client.channels.fetch(to.chatId!);
       if (!channel?.isSendable()) throw new Error('cannot write in that channel');
-      await channel.send(await withPicture(view));
+      await this.#send(view, (message) => channel.send(message));
     });
+  }
+
+  /** The picture that belongs to a view, if we make one, and the view that goes with it. */
+  async #look(view: View, before?: string): Promise<{ look: View; file: Buffer | undefined }> {
+    const drawn = view.art && await paint(view.art, this.#log);
+    if (drawn) return { look: { ...view, ...view.art!.instead }, file: drawn };
+    const file = (view.posters && (await collage(view.posters))) || (view.samePhoto && before && this.#pictures.get(before)) || undefined;
+    return { look: view, file };
+  }
+
+  #remember(id: string, file: Buffer | undefined): void {
+    this.#pictures.delete(id);
+    if (file) this.#pictures.set(id, file);
+    if (this.#pictures.size > KEEP) this.#pictures.delete(this.#pictures.keys().next().value!);
+  }
+
+  async #send(view: View, send: (message: ReturnType<typeof toMessage> & { files?: { attachment: Buffer; name: string }[] }) => Promise<Message>): Promise<void> {
+    const { look, file } = await this.#look(view);
+    if (!file) return void (await send(toMessage(look)));
+    try {
+      this.#remember((await send(withFile(look, file))).id, file);
+    } catch (error) {
+      // In a channel where the bot may not attach files, the plain card has to do.
+      if (!(error instanceof DiscordAPIError) || error.code !== RESTJSONErrorCodes.MissingPermissions) throw error;
+      await send(toMessage(view));
+    }
+  }
+
+  /** Changes the message of a command or a button. */
+  async #edit(interaction: ChatInputCommandInteraction | MessageComponentInteraction, view: View): Promise<void> {
+    const { look, file } = await this.#look(view, interaction.isMessageComponent() ? interaction.message.id : undefined);
+    const sent = await interaction.editReply({ ...(file ? withFile(look, file) : toMessage(look)), attachments: [] });
+    this.#remember(sent.id, file);
   }
 
   async start(): Promise<void> {
@@ -158,7 +198,7 @@ export class Discord {
     await interaction.deferReply(quiet ? { flags: MessageFlags.Ephemeral } : {});
     const words = interaction.options.data.map((o) => String(o.value)).join(' ');
     const reply = await this.#engine.handle({ ...this.#from(interaction, quiet), text: `/${name} ${words}` });
-    await interaction.editReply({ ...await withPicture(reply?.view ?? { text: reply?.notice ?? '…' }), attachments: [] });
+    await this.#edit(interaction, reply?.view ?? { text: reply?.notice ?? '…' });
   }
 
   async #press(interaction: MessageComponentInteraction, action: string): Promise<void> {
@@ -167,8 +207,10 @@ export class Discord {
     const reply = await this.#engine.handle({ ...this.#from(interaction, quiet), action });
     if (reply?.notice) await interaction.followUp({ content: cut(reply.notice, 2000), flags: MessageFlags.Ephemeral });
     if (!reply?.view) return;
-    if (reply.fresh) await interaction.followUp({ ...await withPicture(reply.view), ...(quiet ? { flags: MessageFlags.Ephemeral } : {}) });
-    else await interaction.editReply({ ...await withPicture(reply.view), attachments: [] });
+    // Messages from before this design can't turn into a card, so they get a new one.
+    const old = !interaction.message.flags.has(MessageFlags.IsComponentsV2);
+    if (reply.fresh || old) await this.#send(reply.view, (message) => interaction.followUp({ ...message, flags: quiet ? [MessageFlags.IsComponentsV2, MessageFlags.Ephemeral] : message.flags }));
+    else await this.#edit(interaction, reply.view);
   }
 
   /** Plain words, in private messages only. */
@@ -178,6 +220,7 @@ export class Discord {
     const reply = await this.#engine.handle({
       platform: 'discord', personId: message.author.id, chatId: message.channelId, isPrivate: true, name: message.author.displayName, text: message.content,
     });
-    if (reply) await message.channel.send(await withPicture(reply.view ?? { text: reply.notice ?? '' }));
+    const { channel } = message;
+    if (reply) await this.#send(reply.view ?? { text: reply.notice ?? '' }, (card) => channel.send(card));
   }
 }

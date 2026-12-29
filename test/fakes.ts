@@ -21,7 +21,7 @@ export async function serve(answer: (call: Call) => unknown): Promise<{ url: str
       calls.push(call);
       let status = 200;
       let result: unknown;
-      try { result = answer(call); } catch (error) { status = Number((error as Error).message) || 500; result = { error: 'fake failure' }; }
+      try { result = answer(call); } catch (error) { status = Number((error as Error).message) || 500; result = (error as { body?: unknown }).body ?? { error: 'fake failure' }; }
       if (result === undefined && status === 200) { status = 404; result = { error: 'not found' }; }
       res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(result));
     });

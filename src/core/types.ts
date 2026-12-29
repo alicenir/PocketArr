@@ -35,6 +35,10 @@ export interface View {
   /** Posters for one numbered picture, instead of `photo`. Apps that can't show it leave it out. */
   posters?: (string | undefined)[];
   buttons?: Button[][];
+  /** The same buttons for apps where a button is only as wide as its words. */
+  compact?: Button[][];
+  /** Whether a title was asked for already, for apps that show that with a colour. */
+  state?: 'waiting' | 'ready';
   /** The whole screen as a drawing, for apps that show one. All words are in the person's language. */
   art?: Art;
 }

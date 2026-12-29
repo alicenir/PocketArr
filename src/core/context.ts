@@ -30,8 +30,8 @@ export const onPoster = (reply: Reply, poster: string | null | undefined): Reply
 /** Hebrew and Arabic start on the right. */
 export const isRtl = (lang: string): boolean => lang === 'he' || lang === 'ar';
 
-/** A label without the emoji in front. */
-export const plain = (label: string): string => label.replace(/^[\p{Extended_Pictographic}\uFE0F\s]+/u, '');
+/** A label without the emoji or plus in front. */
+export const plain = (label: string): string => label.replace(/^[\p{Extended_Pictographic}\uFE0F＋\s]+/u, '');
 
 /** "October 22, 2021" in the person's language. */
 export function longDate(day: string, lang: string): string {

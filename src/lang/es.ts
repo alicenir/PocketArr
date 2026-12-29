@@ -84,6 +84,7 @@ export const es: Strings = {
   removeYes: '🗑 Sí, borrar',
 
   pickQuality: '¿Qué calidad?',
+  qualityIs: 'Calidad: {quality}',
   keepQuality: '¿Usar siempre {quality}?',
   keepOnce: 'Solo esta vez',
   keepAlways: '⭐ Predeterminada',

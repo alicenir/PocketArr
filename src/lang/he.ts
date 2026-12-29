@@ -84,6 +84,7 @@ export const he: Strings = {
   removeYes: '🗑 כן, למחוק',
 
   pickQuality: 'באיזו איכות?',
+  qualityIs: 'איכות: {quality}',
   keepQuality: 'להשתמש ב-{quality} תמיד?',
   keepOnce: 'רק הפעם',
   keepAlways: '⭐ קביעה כברירת מחדל',

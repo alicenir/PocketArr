@@ -350,24 +350,36 @@ export class Cards {
       : item.tmdbId ? `https://www.themoviedb.org/${item.kind === 'movie' ? 'movie' : 'tv'}/${item.tmdbId}` : '';
     const main: Button[] = [];
     const choices: Button[] = [];
+    const narrow: Button[] = [];
+    /** `other` is what is different about it in the compact layout. */
+    const choice = (button: Button, other: Partial<Button> = {}) => { choices.push(button); narrow.push({ ...button, ...other }); };
     const canPickSeasons = item.kind === 'series' && item.seasons.some((s) => !s.wanted);
     if (!item.inLibrary) {
       const allowed = await this.#qualities.allowed(user, item.kind);
       const quality = session.quality ?? this.#qualities.preferred(user, item.kind, allowed);
       main.push(act(say(item.kind === 'movie' ? 'addMovie' : 'addSeries'), 'add'));
-      if (quality && allowed.length > 1) choices.push(act(`🎞 ${quality.name}`, 'ql'));
+      if (quality && allowed.length > 1) choice(act(`🎞 ${quality.name}`, 'ql'), { label: say('qualityIs', { quality: quality.name }) });
     } else {
       if (canPickSeasons && session.seasons?.length) main.push(act(say('addSeasons', { seasons: this.#seasonNames(say, session) }), 'add'));
-      if (!item.available) (main.length ? choices : main).push(act(say('tellMe'), 'w'));
+      const tellMe = act(say('tellMe'), 'w');
+      if (!item.available) { if (main.length) choice(tellMe); else main.push(tellMe); }
     }
-    if (canPickSeasons) choices.push(act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0'));
-    if (item.inLibrary && atLeast(user, 'mod')) choices.push(act(say('remove'), 'rm'));
-    if (page) main.push({ label: say('moreInfo'), url: page });
+    if (canPickSeasons) choice(act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0'));
+    if (item.inLibrary && atLeast(user, 'mod')) choice(act(say('remove'), 'rm'), { tone: 'danger' });
     const leave = [act(say('cancel'), 'x')];
     if (session.list) leave.unshift(act(say('backToList'), 'list'));
     else if (others) leave.unshift(act(say('moreResults', { n: others }), 'list'));
 
+    const more: Button[] = page ? [{ label: say('moreInfo'), url: page }] : [];
+    // What opens a page goes after what the bot does.
+    const links: Button[] = item.trailer ? [{ label: say('trailer'), url: item.trailer }] : [];
+    const compact = [
+      [...main.map((b, i) => (i ? b : { ...b, tone: 'main' as const })), ...links, ...more],
+      [...narrow, ...leave],
+    ].map((row) => row.map((b): Button => ({ ...b, label: plain(b.label) })));
     return {
+      compact,
+      ...(item.available ? { state: 'ready' as const } : item.inLibrary ? { state: 'waiting' as const } : {}),
       art: {
         kind: 'title',
         rtl: isRtl(lang),
@@ -386,7 +398,7 @@ export class Cards {
       details: item.overview,
       about: about.join('\n'),
       photo: item.poster,
-      buttons: [item.trailer ? [{ label: say('trailer'), url: item.trailer }] : [], main, ...rows(choices, 2), leave].filter((row) => row.length),
+      buttons: [links, [...main, ...more], ...rows(choices, 2), leave].filter((row) => row.length),
     };
   }
 }

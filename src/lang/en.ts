@@ -89,6 +89,7 @@ export const en = {
 
   // Quality
   pickQuality: 'Which quality?',
+  qualityIs: 'Quality: {quality}',
   keepQuality: 'Use {quality} every time?',
   keepOnce: 'Only this time',
   keepAlways: '⭐ Make default',

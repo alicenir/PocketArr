@@ -84,6 +84,7 @@ export const ru: Strings = {
   removeYes: '🗑 Да, удалить',
 
   pickQuality: 'Какое качество?',
+  qualityIs: 'Качество: {quality}',
   keepQuality: 'Всегда использовать {quality}?',
   keepOnce: 'Только в этот раз',
   keepAlways: '⭐ По умолчанию',

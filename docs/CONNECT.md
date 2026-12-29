@@ -62,7 +62,7 @@ You need a Discord server where you have the **Manage Server** permission. Creat
    - Under **Installation Contexts**, keep **Guild Install** on and turn **User Install** off.
    - Under **Install Link**, choose **Discord Provided Link**.
    - Under **Default Install Settings**, for Guild Install add the scopes `applications.commands` and `bot`.
-   - In the **Permissions** menu that appears, add **Send Messages** and **Embed Links**.
+   - In the **Permissions** menu that appears, add **Send Messages**, **Embed Links** and **Attach Files**.
    - Save the changes.
 6. Copy the **Install Link**, open it in your browser, choose **Add to server**, pick your server and approve.
 7. On the setup page, paste the token under **Discord**. Press **Test and save**.

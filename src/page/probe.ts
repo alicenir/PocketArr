@@ -109,8 +109,8 @@ const CHECKS: Record<string, (get: (name: string) => string, hosts: Hosts, thoro
     if (!get('DISCORD_BOT_TOKEN')) return no('Fill in the token first.');
     const { status, body } = await getJson(`${hosts.discord}/v10/applications/@me`, { Authorization: `Bot ${get('DISCORD_BOT_TOKEN')}` });
     if (status !== 200) return no(status === 401 ? "Discord doesn't know this token. Press Reset Token on the Bot page and copy the new one." : `Discord answered with error ${status}.`);
-    // Send Messages and Embed Links.
-    const query = new URLSearchParams({ client_id: String(body.id), scope: 'bot applications.commands', permissions: '18432' });
+    // Send Messages, Embed Links and Attach Files.
+    const query = new URLSearchParams({ client_id: String(body.id), scope: 'bot applications.commands', permissions: '51200' });
     return { ok: true, text: `Connected as ${body.name}.`, link: ['Add it to your server', `https://discord.com/oauth2/authorize?${query}`] };
   },
 

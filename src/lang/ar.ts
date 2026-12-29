@@ -84,6 +84,7 @@ export const ar: Strings = {
   removeYes: '🗑 نعم، احذفه',
 
   pickQuality: 'أي جودة؟',
+  qualityIs: 'الجودة: {quality}',
   keepQuality: 'هل تستخدم {quality} دائما؟',
   keepOnce: 'هذه المرة فقط',
   keepAlways: '⭐ اجعلها افتراضية',
