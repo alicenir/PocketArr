@@ -67,6 +67,10 @@ You need a Discord server where you have the **Manage Server** permission. Creat
 6. Copy the **Install Link**, open it in your browser, choose **Add to server**, pick your server and approve.
 7. On the setup page, paste the token under **Discord**. Press **Test and save**.
 8. In your server, type `/`. PocketArr's commands should be in the list.
+9. Connect your own account, because the bot doesn't know yet who you are in Discord:
+   - **You already use the bot in Telegram:** send it `/link` there. In Discord, type `/join` and that code within 15 minutes.
+   - **You start with Discord:** type `/join` and the admin code from the setup page.
+10. On the setup page, press **Send a test message**. Alerts come as a private message from the bot, not in a channel.
 
 ## HolyArrs instead of Radarr, Sonarr and Seerr
 
@@ -171,7 +175,7 @@ If a title isn't found in your language, try its English name.
 
 ## Using more than one app
 
-Send `/link` in the app you already use. You get a code. Send that code to the bot in the other app.
+Send `/link` in the app you already use. You get a code. Send that code to the bot in the other app. In Discord, type `/join` before it.
 Your defaults and requests are then the same in both.
 
 The other app must not have a profile yet. If it does, ask the admin to remove that one first.

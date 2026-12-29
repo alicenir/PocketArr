@@ -29,6 +29,8 @@ export const es: Strings = {
 
   welcome: '¡Hola, {name}! Pídeme una película o una serie y la busco.',
   needCode: '¡Hola! Este bot es privado. Envíame el código de invitación que te dieron.',
+  needJoin: 'Este bot es privado. Escribe /join y el código que te dieron.\n\n¿Ya lo usas en otra aplicación? Envíale allí /link y luego escribe aquí /join y ese código.',
+  testAlert: '🔔 Esto es una prueba. Los avisos te llegan aquí.',
   badCode: 'Este código no es válido. Cada código funciona una vez, así que quizá necesites otro.',
   tooManyCodes: 'Demasiados códigos incorrectos. Inténtalo de nuevo en una hora.',
   privateOnly: 'Envíamelo en un chat privado, no aquí.',

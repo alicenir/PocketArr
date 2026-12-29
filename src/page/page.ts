@@ -60,6 +60,8 @@ export class Page {
     web.routes.set('/api/status', (r) => this.#inside(r, 'GET', async () => json(await this.#status())));
     web.routes.set('/api/test', (r) => this.#inside(r, 'POST', async (body) => json(await probe(String(body.group), this.#runtime.settings(this.#merged(body.values)), this.#hosts, true))));
     web.routes.set('/api/models', (r) => this.#inside(r, 'POST', async (body) => json(await models(this.#runtime.settings(this.#merged(body.values)), this.#hosts))));
+    web.routes.set('/api/alert', (r) => this.#inside(r, 'POST', async (body) => (
+      body.app === 'telegram' || body.app === 'discord' ? json(await this.#runtime.testAlert(body.app)) : json({ error: 'Not allowed.' }, 400))));
     web.routes.set('/api/save', (r) => this.#inside(r, 'POST', async (body) => {
       const { saved, problems } = await this.#runtime.save(this.#changes(body.values));
       this.#checked.clear();

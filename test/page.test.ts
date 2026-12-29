@@ -18,7 +18,7 @@ const refuse = () => { throw new Error('401'); };
 
 /** Every outside service on one address. */
 async function services() {
-  const state = { app: 'Radarr' };
+  const state = { app: 'Radarr', blocked: false };
   const server = await serve((call) => {
     const { path, headers } = call;
     if (path.endsWith('/system/status')) return headers['x-api-key'] === 'right' ? { appName: state.app, version: '6.0' } : refuse();
@@ -26,6 +26,7 @@ async function services() {
     if (path.endsWith('/qualityprofile')) return [{ id: 1, name: 'HD' }];
     if (path.endsWith('/getMe')) return path.includes(TOKEN) ? { ok: true, result: { id: 1, is_bot: true, first_name: 'B', username: 'my_bot' } } : refuse();
     if (path.endsWith('/getUpdates')) return { ok: true, result: [] };
+    if (path.endsWith('/sendMessage')) return state.blocked ? { ok: false, error_code: 403, description: 'Forbidden: bot was blocked by the user' } : { ok: true, result: { message_id: 1, date: 0, chat: { id: 5, type: 'private' } } };
     if (path.endsWith('/setMyCommands') || path.endsWith('/deleteWebhook')) return { ok: true, result: true };
     return {};
   });
@@ -188,6 +189,31 @@ describe('settings on the page', () => {
     assert.ok(!wrong.text.includes('nope'));
     assert.deepEqual(p.runtime.saved(), {});
   });
+});
+
+it('sends a test message to the admins, or says why not', async () => {
+  const p = await setup({}, { password: PASSWORD });
+  const test = async (app = 'telegram') => (await p.ask('/api/alert', { app })).body;
+  assert.equal((await p.ask('/api/alert', { app: 'telegram' })).status, 401);
+  await p.signIn();
+  assert.match((await test()).text, /isn't connected here yet: not started/);
+  assert.equal((await p.ask('/api/alert', { app: 'other' })).status, 400);
+  await p.ask('/api/save', { values: { RADARR_URL: p.outside.url, RADARR_API_KEY: 'right', TELEGRAM_BOT_TOKEN: TOKEN } });
+  for (let i = 0; i < 200 && p.runtime.appProblem('telegram'); i++) await new Promise((r) => setTimeout(r, 10));
+  assert.match((await test()).text, /no admin yet/);
+  const ada = p.store.addUser('Ada', 'admin');
+  p.store.addIdentity('discord', '9', ada, null);
+  assert.match((await test()).text, /No admin uses the bot in Telegram yet.*\/link/);
+  p.store.addIdentity('telegram', '5', ada, '5');
+  p.store.addIdentity('telegram', '6', p.store.addUser('Dana', 'user'), '6');
+  assert.deepEqual(await test(), { ok: true, text: 'Sent to Ada. Look in your private chat with the bot in Telegram.' });
+  const sent = p.outside.calls.filter((c) => c.path.endsWith('/sendMessage'));
+  assert.deepEqual(sent.map((c) => String(c.body.chat_id)), ['5'], 'admins only');
+  assert.match(sent[0]!.body.text, /This is a test/);
+  p.outside.state.blocked = true;
+  const no = await test();
+  assert.equal(no.ok, false);
+  assert.match(no.text, /Ada: .*press Start/);
 });
 
 it('has steps for every service, and says why localhost fails', async () => {

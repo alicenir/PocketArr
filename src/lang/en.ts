@@ -31,6 +31,8 @@ export const en = {
   // Joining
   welcome: 'Hi {name}! Ask me for a movie or a show and I will get it.',
   needCode: 'Hi! This bot is private. Send me the invite code you were given.',
+  needJoin: 'This bot is private. Type /join and the code you were given.\n\nDo you already use it in another app? Send /link to it there, then type /join and that code here.',
+  testAlert: '🔔 This is a test. Alerts reach you here.',
   badCode: "This code isn't valid. Codes work once, so you may need a new one.",
   tooManyCodes: 'Too many wrong codes. Try again in an hour.',
   privateOnly: 'Please send me that in a private chat, not here.',

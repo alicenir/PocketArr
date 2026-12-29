@@ -116,10 +116,11 @@ export class Engine {
   #stranger(from: Incoming, say: Context['say']): Reply | null {
     const words = (from.text ?? '').trim();
     const command = words.startsWith('/');
-    if (from.action) return { notice: say('needCode') };
+    const needCode = say(from.platform === 'discord' ? 'needJoin' : 'needCode');
+    if (from.action) return { notice: needCode };
     if (!from.isPrivate) return command ? text(say('privateOnly')) : null;
     const code = words.replace(/^\/?(start|join)(?=\s|$)/i, '').replace(/[\s-]/g, '').toUpperCase();
-    if (!CODE.test(code)) return text(say('needCode'));
+    if (!CODE.test(code)) return text(needCode);
     return this.#useCode(from, code, say);
   }
 

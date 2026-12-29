@@ -55,6 +55,8 @@ export const STEPS: Record<string, string[]> = {
     'Paste it below and press **Test and save**.',
     'Press **Add it to your server** next to the result, pick your server and approve.',
     'In your server, type `/`. PocketArr\'s commands are in the list. If not, restart Discord.',
+    'Connect your own account. Do you already use the bot in Telegram? Send it `/link` there, then type `/join` and that code in Discord. Otherwise use the code this page shows for the first admin.',
+    'Press **Send a test message**. Alerts come as a private message from the bot, not in a channel.',
   ],
   claude: [
     'You don\'t need any of this. The bot already understands titles and sentences like “season 2 of Severance in 4K”.',

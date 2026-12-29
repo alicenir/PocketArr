@@ -4,6 +4,7 @@ import { ConfigError, readConfig, type Config, type Env } from './config.ts';
 import { Ai } from './core/ai.ts';
 import { Engine } from './core/engine.ts';
 import type { Store } from './core/store.ts';
+import { pickLanguage, speak } from './lang/index.ts';
 import { ArrLibrary } from './library/arr.ts';
 import { Sabnzbd } from './library/sabnzbd.ts';
 import { SeerrLibrary } from './library/seerr.ts';
@@ -158,6 +159,36 @@ export class Runtime {
     if (!state) return 'not started';
     if (!state.app) return state.problem ?? 'connecting';
     return state.app.problem ?? null;
+  }
+
+  /** Sends every admin a message in one app, the same way alerts go out. Says what to do when that fails. */
+  async testAlert(name: AppName): Promise<{ ok: boolean; text: string }> {
+    const engine = this.#running?.engine;
+    const problem = this.appProblem(name);
+    const deliver = engine?.outbox.apps.get(name);
+    if (!engine || !deliver || problem) return { ok: false, text: `The bot isn't connected here yet: ${problem ?? 'not started'}.` };
+    const app = name === 'discord' ? 'Discord' : 'Telegram';
+    const people = this.store.users().filter((u) => u.role === 'admin').flatMap((user) => this.store.identities(user.id).filter((i) => i.platform === name).map((i) => ({ user, to: i })));
+    if (!people.length) {
+      const enter = name === 'discord' ? 'In Discord, type /join and that code' : 'Send that code to the bot in Telegram';
+      return { ok: false, text: this.store.admins()
+        ? `No admin uses the bot in ${app} yet. In your other app, send /link to the bot. ${enter} within 15 minutes. Then try again.`
+        : 'The bot has no admin yet. Become the admin first, with the code on the overview.' };
+    }
+    const failed: string[] = [];
+    for (const { user, to } of people) {
+      const say = speak(pickLanguage(user.lang, engine.defaultLanguage));
+      try {
+        await deliver({ personId: to.person_id, chatId: to.chat_id, group: false }, { text: say('testAlert') });
+      } catch (error) {
+        const why = (error as Error).message;
+        this.#log(`${name}: the test message could not be sent: ${why}`);
+        failed.push(`${user.name}: ${/Cannot send messages to this user/i.test(why) ? "Discord doesn't allow it. Allow direct messages in the privacy settings of the server you share with the bot"
+          : /blocked by the user|chat not found|initiate conversation/i.test(why) ? 'the bot may not write to them. Open the bot in Telegram and press Start' : why}`);
+      }
+    }
+    if (failed.length) return { ok: false, text: `The message didn't arrive for ${failed.join('. ')}.` };
+    return { ok: true, text: `Sent to ${people.map((p) => p.user.name).join(', ')}. Look in your private chat with the bot in ${app}.` };
   }
 
   /** The code for the first admin, or null when there is one. */

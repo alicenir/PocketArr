@@ -78,7 +78,7 @@ describe('Discord', () => {
   it('turns strangers away quietly, then shares one profile between Telegram and Discord', async () => {
     const no = await command('7', 'movie', { title: 'Dune' });
     assert.equal(no.callback.data.flags, 64);
-    assert.match(no.body.content, /invite code|private chat/);
+    assert.match(no.body.content, /type \/join|private chat/i);
 
     await w.admin.act('dq:movie:1');
     const code = /\n\n(\w{8})$/.exec(await w.admin.send('/link'))![1]!;

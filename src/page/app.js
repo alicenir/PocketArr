@@ -242,7 +242,15 @@ function serviceForm(g, saved) {
       void busy(() => save(Object.fromEntries(g.fields.map((f) => [f.name, null]))));
     },
   }, 'Remove');
-  const buttons = el('div', { className: 'row' }, el('button', { className: 'main' }, g.canTest ? 'Test and save' : 'Save'), remove);
+  const alert = g.section === 'chat' && isFilledIn(g) && el('button', {
+    type: 'button',
+    onclick: () => busy(async () => {
+      say('quiet', 'Sending…');
+      const r = await call('/api/alert', { app: g.id });
+      if (!r.left) say(r.ok ? 'good' : 'bad', r.error ?? r.text);
+    }),
+  }, 'Send a test message');
+  const buttons = el('div', { className: 'row' }, el('button', { className: 'main' }, g.canTest ? 'Test and save' : 'Save'), alert, remove);
 
   return el('form', { className: 'service', noValidate: true, onsubmit: (event) => { event.preventDefault(); void testAndSave(); } },
     steps, fields, buttons, result,
