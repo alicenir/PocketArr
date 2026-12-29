@@ -1,10 +1,11 @@
 import {
   ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, ContainerBuilder, DiscordAPIError, Events, GatewayIntentBits, InteractionContextType, Locale,
-  MediaGalleryBuilder, MessageFlags, Partials, RESTJSONErrorCodes, SlashCommandBuilder, StringSelectMenuBuilder, TextDisplayBuilder, escapeMarkdown,
+  MediaGalleryBuilder, MessageFlags, Partials, RESTJSONErrorCodes, RateLimitError, SlashCommandBuilder, StringSelectMenuBuilder, TextDisplayBuilder, escapeMarkdown,
   type ChatInputCommandInteraction, type Interaction, type Message, type MessageActionRowComponentBuilder, type MessageComponentInteraction,
 } from 'discord.js';
 import { COMMANDS, type Command, type Engine } from '../core/engine.ts';
 import { rows } from '../core/context.ts';
+import type { Target } from '../core/outbox.ts';
 import type { Button, Incoming, View } from '../core/types.ts';
 import { languages } from '../lang/index.ts';
 import { collage } from './collage.ts';
@@ -18,6 +19,8 @@ const MAX_WORDS = 4000;
 /** How many messages we remember the picture of. */
 const KEEP = 50;
 const PICTURE = 'pocketarr.jpg';
+/** What Discord says about a message that can't be reached any more. */
+const GONE: unknown[] = [RESTJSONErrorCodes.UnknownMessage, RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.MissingAccess];
 /** The edge of a card: blue, yellow for what was asked for, green for what can be watched. */
 const EDGE = { none: 0x5865f2, waiting: 0xf0b232, ready: 0x23a55a };
 
@@ -94,6 +97,9 @@ export function toMessage(view: View, picture = view.photo) {
 
 const withFile = (view: View, file: Buffer) => ({ ...toMessage(view, `attachment://${PICTURE}`), files: [{ attachment: file, name: PICTURE }] });
 
+/** The channel and the message. */
+type Sent = [channel: string, id: string];
+
 export class Discord {
   readonly client: Client;
   readonly #engine: Engine;
@@ -110,17 +116,70 @@ export class Discord {
       intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages],
       // Needed to receive the first private message of someone.
       partials: [Partials.Channel],
-      ...(options.api ? { rest: { api: options.api } } : {}),
+      rest: {
+        // Discord slows down changes to older messages. Skip those instead of holding up everybody's.
+        rejectOnRateLimit: ({ method, route }) => method === 'PATCH' && route === '/channels/:id/messages/:id',
+        ...(options.api ? { api: options.api } : {}),
+      },
     });
     this.client.on(Events.InteractionCreate, (interaction) => { void this.#guard(() => this.#interaction(interaction)); });
     this.client.on(Events.MessageCreate, (message) => { void this.#guard(() => this.#message(message)); });
     this.client.on(Events.Error, (error) => this.#log(`Discord: ${error.message}`));
-    engine.outbox.apps.set('discord', async (to, view) => {
-      if (!to.group) return this.#send(view, (message) => this.client.users.send(to.personId, message));
-      const channel = await this.client.channels.fetch(to.chatId!);
-      if (!channel?.isSendable()) throw new Error('cannot write in that channel');
-      await this.#send(view, (message) => channel.send(message));
+    engine.outbox.apps.set('discord', async (to, view) => { await this.#deliver(to, view); });
+    engine.outbox.live.set('discord', {
+      // People ask in a channel here, and a private message is easily missed.
+      inPlace: true,
+      send: async (to, view) => {
+        const { channelId, id } = await this.#deliver(to, view);
+        return JSON.stringify([channelId, id] satisfies Sent);
+      },
+      update: (message, view) => this.#change(message, view),
+      remove: async (message) => {
+        const [channel, id] = JSON.parse(message) as Sent;
+        this.#pictures.delete(id);
+        await (await this.#channel(channel)).messages.delete(id);
+      },
     });
+  }
+
+  async #channel(id: string) {
+    const channel = await this.client.channels.fetch(id);
+    if (!channel?.isSendable()) throw new Error('cannot write in that channel');
+    return channel;
+  }
+
+  async #deliver(to: Target, view: View): Promise<Message> {
+    if (!to.group) return this.#send(view, (message) => this.client.users.send(to.personId, message));
+    const channel = await this.#channel(to.chatId!);
+    return this.#send(view, (message) => channel.send(message));
+  }
+
+  /** Changes a message that was sent before. False when it is gone. */
+  async #change(message: string, view: View): Promise<boolean> {
+    const [channelId, id] = JSON.parse(message) as Sent;
+    try {
+      const { messages } = await this.#channel(channelId);
+      const { look, file } = await this.#look(view, id);
+      const edit = (body: ReturnType<typeof toMessage>) => messages.edit(id, { ...body, attachments: [] });
+      if (file) await this.#orPlain(() => edit(withFile(look, file)), () => edit(toMessage(view)));
+      else await edit(toMessage(look));
+      this.#remember(id, file);
+      return true;
+    } catch (error) {
+      if (error instanceof RateLimitError) return true;
+      if (error instanceof DiscordAPIError && GONE.includes(error.code)) return false;
+      throw error;
+    }
+  }
+
+  /** In a channel where the bot may not attach files, the plain card has to do. */
+  async #orPlain<T>(drawn: () => Promise<T>, plain: () => Promise<T>): Promise<T> {
+    try {
+      return await drawn();
+    } catch (error) {
+      if (!(error instanceof DiscordAPIError) || error.code !== RESTJSONErrorCodes.MissingPermissions) throw error;
+      return plain();
+    }
   }
 
   /** The picture that belongs to a view, if we make one, and the view that goes with it. */
@@ -137,16 +196,12 @@ export class Discord {
     if (this.#pictures.size > KEEP) this.#pictures.delete(this.#pictures.keys().next().value!);
   }
 
-  async #send(view: View, send: (message: ReturnType<typeof toMessage> & { files?: { attachment: Buffer; name: string }[] }) => Promise<Message>): Promise<void> {
+  async #send(view: View, send: (message: ReturnType<typeof toMessage> & { files?: { attachment: Buffer; name: string }[] }) => Promise<Message>): Promise<Message> {
     const { look, file } = await this.#look(view);
-    if (!file) return void (await send(toMessage(look)));
-    try {
-      this.#remember((await send(withFile(look, file))).id, file);
-    } catch (error) {
-      // In a channel where the bot may not attach files, the plain card has to do.
-      if (!(error instanceof DiscordAPIError) || error.code !== RESTJSONErrorCodes.MissingPermissions) throw error;
-      await send(toMessage(view));
-    }
+    if (!file) return send(toMessage(look));
+    const sent = await this.#orPlain(() => send(withFile(look, file)), () => send(toMessage(view)));
+    this.#remember(sent.id, file);
+    return sent;
   }
 
   /** Changes the message of a command or a button. */

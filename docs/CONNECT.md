@@ -182,6 +182,7 @@ The other app must not have a profile yet. If it does, ask the admin to remove t
 
 ## Alerts and requests
 
+- When your download starts, you get a message that follows its progress. In Discord it appears in the channel where you asked, or privately if the bot can't write there.
 - You get a message when something is ready to watch. Shows are announced season by season.
 - `/requests` shows what you asked for, and lets you cancel what isn't approved yet.
 - `/queue` shows what is downloading. With SABnzbd connected, admins and moderators can also pause, resume or delete a download there.
@@ -207,4 +208,5 @@ Change it with `/language`.
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |
 | Discord: no alerts | Allow direct messages from server members |
+| Discord: the download progress comes as a private message | In the channel's settings, allow the bot to **View Channel**, **Send Messages** and **Attach Files** |
 | "This code isn't valid" | Codes work once. Ask for a new one |

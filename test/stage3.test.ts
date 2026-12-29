@@ -7,6 +7,10 @@ import { Discord, slashCommands, toMessage } from '../src/adapters/discord.ts';
 import type { View } from '../src/core/types.ts';
 import { Person, serve, world, type Call } from './fakes.ts';
 
+/** As long as real ones, because the library recognises them by that. */
+const CHANNEL = '1200000000000000062';
+const MESSAGE = '1200000000000000900';
+
 /** Runs the real Discord library against a pretend Discord. */
 describe('Discord', () => {
   let w: Awaited<ReturnType<typeof world>>;
@@ -17,6 +21,8 @@ describe('Discord', () => {
   let n = 100;
   let seq = 1;
   let noFiles = false;
+  let gone = false;
+  let slow = false;
   const message = (over: object = {}) => ({ id: '900', channel_id: '50', content: '', author: { id: '1', username: 'PocketArr', discriminator: '0' }, embeds: [], components: [], attachments: [], mentions: [], mention_roles: [], timestamp: '2026-01-01T00:00:00Z', type: 0, flags: 0, ...over });
   const dispatch = (t: string, d: object) => socket.send(JSON.stringify({ op: 0, t, s: ++seq, d }));
   const until = async (find: () => Call | undefined): Promise<Call> => {
@@ -66,9 +72,13 @@ describe('Discord', () => {
       if (path.endsWith('/commands')) return body.map((c: object, i: number) => ({ id: String(i + 1), application_id: '1', version: '1', type: 1, ...c }));
       if (path.endsWith('/users/@me/channels')) return { id: '60', type: 1, recipients: [{ id: body.recipient_id, username: 'x', discriminator: '0' }] };
       if (path.endsWith('/typing') || path.endsWith('/callback')) return {};
-      if (path.endsWith('/channels/62')) return { id: '62', type: 1, recipients: [{ id: '7', username: 'x', discriminator: '0' }] };
+      const channel = /\/channels\/(\d+)/.exec(path)?.[1];
+      if (channel === '63') throw Object.assign(new Error('403'), { body: { code: 50001, message: 'Missing Access' } });
+      if (gone && channel && method === 'PATCH') throw Object.assign(new Error('404'), { body: { code: 10008, message: 'Unknown Message' } });
+      if (slow && channel && method === 'PATCH') throw Object.assign(new Error('429'), { body: { code: 30046, message: 'slow down', retry_after: 600, global: false } });
+      if (method === 'GET' && channel && path.endsWith(channel)) return { id: channel, type: 1, recipients: [{ id: '7', username: 'x', discriminator: '0' }] };
       if (noFiles && typeof body === 'string') throw Object.assign(new Error('403'), { body: { code: 50013, message: 'Missing Permissions' } });
-      if (method !== 'GET') return message();
+      if (method !== 'GET') return message(channel ? { channel_id: channel, ...(channel.length > 9 ? { id: MESSAGE } : {}) } : {});
       return undefined;
     });
     discord = new Discord(w.engine, 'token', { api: api.url, log: (m) => w.logs.push(m) });
@@ -184,6 +194,38 @@ describe('Discord', () => {
     } finally { globalThis.fetch = real; noFiles = false; }
   });
 
+  it('follows a download in the channel where it was asked for', async () => {
+    const live = w.engine.outbox.live.get('discord')!;
+    const user = w.store.findUser('discord', '7')!.id;
+    const origin = (chatId: string | null) => JSON.stringify({ platform: 'discord', chatId });
+    const calls = (method: string, path: string) => api.calls.filter((c) => c.method === method && c.path === path);
+    const view = (percent: number): View => ({ title: 'Download started', text: `Dune ${percent}%` });
+
+    const sent = (await w.engine.outbox.start(user, view(10), origin(CHANNEL)))!;
+    assert.match(wordsOf(bodyOf(calls('POST', `/v10/channels/${CHANNEL}/messages`).at(-1)!)), /10%/);
+    assert.equal(sent, JSON.stringify(['discord', JSON.stringify([CHANNEL, MESSAGE])]));
+    assert.equal(await w.engine.outbox.update(sent, view(50)), true);
+    assert.match(wordsOf(bodyOf(calls('PATCH', `/v10/channels/${CHANNEL}/messages/${MESSAGE}`).at(-1)!)), /50%/);
+
+    slow = true;
+    const start = Date.now();
+    assert.equal(await w.engine.outbox.update(sent, view(60)), true, 'a slow Discord holds up nobody');
+    assert.ok(Date.now() - start < 5000);
+    slow = false;
+    gone = true;
+    assert.equal(await live.update('["64","901"]', view(70)), false);
+    gone = false;
+    await w.engine.outbox.remove(sent);
+    assert.equal(calls('DELETE', `/v10/channels/${CHANNEL}/messages/${MESSAGE}`).length, 1);
+
+    // Asked in private, or in a channel the bot can't write in.
+    for (const place of [null, '63']) {
+      const before = calls('POST', '/v10/channels/60/messages').length;
+      assert.match((await w.engine.outbox.start(user, view(10), origin(place)))!, /60/);
+      assert.equal(calls('POST', '/v10/channels/60/messages').length, before + 1);
+    }
+  });
+
   it('answers plain words in a private message', async () => {
     dispatch('MESSAGE_CREATE', message({ id: '901', channel_id: '61', content: 'Severance', author: { id: '7', username: 'x', discriminator: '0' }, channel_type: 1 }));
     const sent = await until(() => api.calls.find((c) => c.path === '/v10/channels/61/messages'));
@@ -206,6 +248,31 @@ describe('Discord', () => {
     assert.equal(wordsOf(json({ text: '**x** @everyone' })), '\\*\\*x\\*\\* @everyone');
     assert.equal(wordsOf(json({ text: '# big' })), '\\# big');
     assert.deepEqual(m.allowedMentions, { parse: [] });
+  });
+
+  it('shows the download after a movie was chosen, until it is there', async () => {
+    const card = await command('7', 'movie', { title: 'Dune' });
+    let answer = await press('7', find(card.body, 'Request'));
+    if (find(answer.body, 'HD-1080p')) answer = await press('7', find(answer.body, 'HD-1080p'));
+    assert.match(wordsOf(answer.body), /was added/);
+    const calls = (method: string) => api.calls.filter((c) => c.method === method && c.path.startsWith('/v10/channels/50/messages'));
+    const before = calls('POST').length;
+    await w.engine.progress.check();
+    assert.equal(calls('POST').length, before + 1);
+    // The words are in the drawing.
+    const shown = () => w.store.one<{ shown: string }>('SELECT shown FROM progress')!.shown;
+    assert.equal(pictureOf(bodyOf(calls('POST').at(-1)!)), 'attachment://pocketarr.jpg');
+    assert.match(shown(), /Download started.*75%/);
+    w.radarr.state.left = w.radarr.state.programLeft = 1;
+    await w.engine.progress.check();
+    assert.equal(calls('POST').length, before + 1, 'still one message');
+    assert.equal(calls('PATCH').length, 1);
+    assert.equal(pictureOf(bodyOf(calls('PATCH')[0]!)), 'attachment://pocketarr.jpg');
+    assert.match(shown(), /88%/);
+    w.radarr.state.movies.forEach((m) => { m.hasFile = true; });
+    await w.engine.requests.check();
+    await w.engine.progress.check();
+    assert.equal(calls('DELETE').length, 1);
   });
 
   it('lets a person link Telegram only when it has no profile yet', async () => {

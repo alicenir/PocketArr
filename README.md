@@ -6,8 +6,8 @@ Your media server in your pocket. Ask for movies and shows from Radarr and Sonar
 
 - Pick from a list or go straight to a card with banner, rating, cast and trailer. Choose seasons and quality, and save your own default
 - Optional, with an AI (Claude, OpenAI, Gemini, OpenRouter, Ollama on your own computer, and others): describe a title you forgot, or ask for ideas such as *five great mafia movies* and pick from their posters
-- In Telegram, a title comes with its wide banner and logo, and ideas and downloads are drawn as pictures too
-- A message when your download starts, which follows the progress by itself in Telegram
+- A title comes with its wide banner and logo, and ideas and downloads are drawn as pictures too
+- A message when your download starts, which follows the progress by itself
 - See everything that is downloading, with the size and time left. With SABnzbd connected, pause, resume or delete downloads
 - "Ready to watch" alerts, season by season
 - Admin approval, weekly limits, and roles for admins, moderators and members

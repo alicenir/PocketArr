@@ -15,6 +15,8 @@ export type Deliver = (target: Target, view: View) => Promise<void>;
 
 /** For apps where a message can change after it was sent. `message` is whatever the app needs to find it again. */
 export interface Live {
+  /** Shows it in the group where they asked, when there is one, instead of privately. */
+  inPlace?: boolean;
   send(target: Target, view: View): Promise<string>;
   /** False when the message is gone. */
   update(message: string, view: View): Promise<boolean>;
@@ -71,7 +73,10 @@ export class Outbox {
   /** Sends now. Returns how to change the message later, or null when that app can't. Throws when nobody could be reached. */
   async start(userId: number, view: View, origin?: string): Promise<string | null> {
     let problem = new Error('no chat app to reach this person');
-    for (const [platform, target] of this.#targets(userId, origin ?? null)) {
+    const targets = this.#targets(userId, origin ?? null);
+    const [platform, target] = targets.at(-1) ?? [];
+    if (platform && target?.group && this.live.get(platform)?.inPlace) targets.unshift(targets.pop()!);
+    for (const [platform, target] of targets) {
       const live = this.live.get(platform);
       const deliver = this.apps.get(platform);
       try {
@@ -79,6 +84,7 @@ export class Outbox {
         if (deliver) return await deliver(target, view), null;
       } catch (error) {
         problem = error as Error;
+        this.#log(`Could not show the progress of a download in ${platform}: ${problem.message}`);
       }
     }
     throw problem;
