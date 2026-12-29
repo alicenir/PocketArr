@@ -4,13 +4,20 @@ import { LibraryError, type AddOptions, type Kind, type Library, type MediaItem,
 
 // Seerr's MediaStatus
 const PENDING = 2;
+const PROCESSING = 3;
 const AVAILABLE = 5;
+/** Within this time Seerr may still be passing a request on. */
+const PASSING_ON = 10 * 60_000;
 const isWanted = (status = 0) => status >= PENDING && status <= AVAILABLE;
 
 interface SeerrMediaInfo {
   id: number;
   tvdbId?: number | null;
   status: number;
+  /** Which Radarr or Sonarr it went to, and its number there. Empty until that one took it. */
+  serviceId?: number | null;
+  externalServiceId?: number | null;
+  updatedAt?: string;
   seasons?: { seasonNumber: number; status: number }[];
 }
 interface SeerrTitle {
@@ -34,7 +41,7 @@ interface SeerrTitle {
   relatedVideos?: { site: string; key: string; type: string; size: number }[];
   credits?: { cast?: { name: string }[]; crew?: { name: string; job: string }[] };
   createdBy?: { name: string }[];
-  mediaInfo?: SeerrMediaInfo;
+  mediaInfo?: SeerrMediaInfo | undefined;
 }
 interface SeerrServer { id: number; isDefault: boolean; is4k: boolean; activeDirectory: string }
 
@@ -106,11 +113,28 @@ export class SeerrLibrary implements Library {
     }
   }
 
+  /** What Radarr or Sonarr has. null when it isn't there, undefined when they can't tell. */
+  async #owned(kind: Kind, raw: SeerrTitle): Promise<MediaItem | null | undefined> {
+    const key = kind === 'movie' ? raw.id : raw.externalIds?.tvdbId ?? raw.mediaInfo?.tvdbId;
+    if (!key || !this.#downloads?.kinds().includes(kind)) return undefined;
+    return this.#downloads.owned(kind, key).catch(() => undefined);
+  }
+
+  /** Someone deleted it in Radarr or Sonarr after Seerr sent it there. Seerr itself notices that only once a day. */
+  async #isDeleted(kind: Kind, { mediaInfo }: SeerrTitle, owned: MediaItem | null | undefined): Promise<boolean> {
+    if (owned !== null || mediaInfo?.status !== PROCESSING) return false;
+    if (mediaInfo.externalServiceId == null && !(Date.parse(mediaInfo.updatedAt ?? '') < Date.now() - PASSING_ON)) return false;
+    // With several servers it may be on one that we don't know.
+    const servers = await this.#api.get<SeerrServer[]>(kind === 'movie' ? '/service/radarr' : '/service/sonarr').catch(() => []);
+    const [only, ...others] = servers.filter((s) => !s.is4k);
+    return !!only && !others.length && (mediaInfo.serviceId ?? only.id) === only.id;
+  }
+
   /** Seerr looks at the media server every 5 minutes and at Radarr and Sonarr once a day, so ask those two directly. */
   async #arrived(item: MediaItem, raw: SeerrTitle): Promise<MediaItem> {
-    const key = item.kind === 'movie' ? item.key : raw.externalIds?.tvdbId ?? raw.mediaInfo?.tvdbId;
+    const owned = await this.#owned(item.kind, raw);
+    if (await this.#isDeleted(item.kind, raw, owned)) return toItem(item.kind, { ...raw, mediaInfo: undefined }, true);
     // When they don't answer, Seerr's word has to do.
-    const owned = key ? await this.#downloads?.owned(item.kind, key).catch(() => null) : null;
     if (!owned) return item;
     return {
       ...item,
@@ -144,9 +168,15 @@ export class SeerrLibrary implements Library {
 
   async add({ kind, key, qualityId, seasons }: AddOptions): Promise<void> {
     const { server } = await this.#server(kind);
+    let raw = await this.#title(kind, key, 'en');
+    if (raw.mediaInfo && await this.#isDeleted(kind, raw, await this.#owned(kind, raw))) {
+      // Seerr refuses to take the same request twice, so the old one has to go.
+      await this.#api.call('DELETE', `/media/${raw.mediaInfo.id}`);
+      raw = { ...raw, mediaInfo: undefined };
+    }
     let wanted = seasons;
     if (kind === 'series') {
-      const title = toItem(kind, await this.#title(kind, key, 'en'), true);
+      const title = toItem(kind, raw, true);
       wanted = title.seasons.filter((s) => !s.wanted && (seasons ? seasons.includes(s.number) : s.number > 0)).map((s) => s.number);
       if (!wanted.length) return;
     }
@@ -164,9 +194,11 @@ export class SeerrLibrary implements Library {
   }
 
   async remove(kind: Kind, key: number): Promise<void> {
-    const { mediaInfo } = await this.#title(kind, key, 'en');
+    const raw = await this.#title(kind, key, 'en');
+    const { mediaInfo } = raw;
     if (!mediaInfo) return;
-    await this.#api.call('DELETE', `/media/${mediaInfo.id}/file`, { query: { is4k: false } });
+    // Older versions of Seerr fail when there is nothing left to delete.
+    if (!await this.#isDeleted(kind, raw, await this.#owned(kind, raw))) await this.#api.call('DELETE', `/media/${mediaInfo.id}/file`, { query: { is4k: false } });
     await this.#api.call('DELETE', `/media/${mediaInfo.id}`);
   }
 

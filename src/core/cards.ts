@@ -246,6 +246,7 @@ export class Cards {
         if (!atLeast(user, 'mod')) return { notice: say('notAllowed') };
         if (session.menu !== 'remove') return card();
         await this.#library.remove(item.kind, item.key);
+        this.#requests.forget(item.kind, item.key);
         this.#store.dropSession(id);
         return text(say('removed', { title: titleOf(item) }));
     }

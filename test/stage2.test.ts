@@ -155,6 +155,67 @@ describe('requests', () => {
     } finally { await seerr.close(); }
   });
 
+  it('takes a request again after the title was deleted in Radarr, also when Seerr has not noticed', async () => {
+    let media: { id: number; status: number; serviceId?: number; externalServiceId?: number; updatedAt: string } | undefined;
+    let servers = [{ id: 0, isDefault: true, is4k: false, activeDirectory: '/movies' }];
+    const seerr = await serve(({ method, path }) => {
+      const p = path.replace('/api/v1', '');
+      if (p === '/movie/438631') return { id: 438631, title: 'Dune', releaseDate: '2021-01-01', mediaInfo: media };
+      if (p === '/service/radarr') return servers;
+      if (p === '/service/radarr/0') return { profiles: [{ id: 5, name: 'HD' }] };
+      if (method === 'DELETE' && p === '/media/1') { media = undefined; return {}; }
+      if (method === 'DELETE' && p === '/media/1/file') throw new Error('500');
+      if (method === 'POST' && p === '/request') {
+        if (media) throw new Error('409');
+        media = { id: 1, status: 3, updatedAt: new Date().toISOString() };
+        return {};
+      }
+      return undefined;
+    });
+    const arr = new ArrLibrary({ url: w.radarr.url, apiKey: 'rkey' });
+    const library = new SeerrLibrary({ url: seerr.url, apiKey: 'k' }, arr);
+    const wanted = async () => (await library.get('movie', 438631, 'en'))!.inLibrary;
+    const add = () => library.add({ kind: 'movie', key: 438631, qualityId: 5, seasons: null });
+    try {
+      await add();
+      assert.equal(await wanted(), true, 'Seerr is still sending it to Radarr');
+      Object.assign(media!, { serviceId: 0, externalServiceId: 9 });
+      w.radarr.state.movies.push({ id: 9, tmdbId: 438631, title: 'Dune', monitored: true, hasFile: false });
+      assert.equal(await wanted(), true);
+      w.radarr.state.movies = [];
+      assert.equal(await wanted(), false, 'deleted in Radarr');
+
+      w.radarr.state.down = true;
+      assert.equal(await wanted(), true, 'Radarr cannot tell');
+      w.radarr.state.down = false;
+      servers = [...servers, { ...servers[0]!, id: 1, isDefault: false }];
+      assert.equal(await wanted(), true, 'it may be on the other Radarr');
+      servers = servers.slice(0, 1);
+
+      await add();
+      assert.equal(seerr.calls.filter((c) => c.method === 'DELETE').length, 1);
+      assert.equal(await wanted(), true, 'asked for again');
+      Object.assign(media!, { serviceId: 0, externalServiceId: 10 });
+      await library.remove('movie', 438631);
+      assert.equal(media, undefined);
+    } finally { await seerr.close(); }
+  });
+
+  it('forgets a request at once when the title is removed', async () => {
+    const status = () => w.store.all<{ status: string }>('SELECT status FROM requests ORDER BY id').map((r) => r.status);
+    await ask(w.admin, 'Dune');
+    await w.admin.send('/movie Dune');
+    await w.admin.press('Remove');
+    await w.admin.press('Yes');
+    assert.deepEqual(status(), ['gone']);
+    await ask(w.admin, 'Dune');
+    assert.deepEqual(status(), ['gone', 'approved']);
+    // Deleted in Radarr itself, and asked for again before we looked.
+    w.radarr.state.movies = [];
+    await ask(w.admin, 'Dune');
+    assert.deepEqual(status(), ['gone', 'gone', 'approved']);
+  });
+
   it('tells about a title that was already on its way', async () => {
     await ask(w.admin, 'Dune');
     w.store.run('DELETE FROM requests');

@@ -91,7 +91,12 @@ export class Requests {
   async submit(ctx: Context, { item, quality, seasons }: Wish): Promise<Reply> {
     const { say, user } = ctx;
     const title = titleOf(item);
-    const same = this.#covering(item.kind, item.key, seasons);
+    let same = this.#covering(item.kind, item.key, seasons);
+    // It may have been deleted on the server since then.
+    if (same?.status === 'approved' && await this.#isGone(item)) {
+      this.forget(item.kind, item.key);
+      same = this.#covering(item.kind, item.key, seasons);
+    }
     if (same) {
       if (same.user_id !== user.id) this.#store.run('INSERT OR IGNORE INTO watchers (request_id, user_id) VALUES (?, ?)', same.id, user.id);
       return text(say('alreadyAsked', { title }));
@@ -123,6 +128,20 @@ export class Requests {
     }
     this.#store.run(`UPDATE requests SET status = 'approved', decided = ? WHERE id = ?`, Date.now(), id);
     return text(`${say('added', { title })} ${say('willTell')}`);
+  }
+
+  /** Nobody waits any longer for a title that was removed. */
+  forget(kind: Kind, key: number): void {
+    this.#store.run(`UPDATE requests SET status = 'gone' WHERE kind = ? AND key = ? AND source = ? AND status = 'approved'`, kind, key, this.#source(kind));
+  }
+
+  /** False when the server can't tell. */
+  async #isGone({ kind, key }: MediaItem): Promise<boolean> {
+    try {
+      return !(await this.#library.get(kind, key, this.#defaultLanguage))?.inLibrary;
+    } catch {
+      return false;
+    }
   }
 
   /** For a title that is already on its way: only the alert. */
