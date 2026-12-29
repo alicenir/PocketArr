@@ -51,6 +51,14 @@ export function fileSize(bytes: number, lang: string): string {
   return new Intl.NumberFormat(lang, { style: 'unit', unit: inGigabytes ? 'gigabyte' : 'megabyte', maximumFractionDigits: inGigabytes && n < 100 ? 1 : 0 }).format(n);
 }
 
+/** "12.4 MB/s", counted the way SABnzbd does. Empty when it is next to nothing. */
+export function downloadSpeed(bytes: number, lang: string): string {
+  if (bytes < 1024) return '';
+  const inMegabytes = bytes >= 1024 ** 2;
+  const n = bytes / 1024 ** (inMegabytes ? 2 : 1);
+  return new Intl.NumberFormat(lang, { style: 'unit', unit: inMegabytes ? 'megabyte-per-second' : 'kilobyte-per-second', maximumFractionDigits: inMegabytes && n < 100 ? 1 : 0 }).format(n);
+}
+
 /** "2 hr 5 min" in the person's language. Minutes stop mattering after a day. */
 export function duration(total: number, lang: string, style: 'short' | 'narrow' = 'short'): string {
   const days = Math.floor(total / 1440);

@@ -10,7 +10,7 @@ export interface SabnzbdQueue {
 }
 
 /** Sizes in bytes, 0 while unknown. */
-export interface SabnzbdDownload { paused: boolean; size: number; left: number; minutesLeft: number | undefined }
+export interface SabnzbdDownload { paused: boolean; size: number; left: number; minutesLeft: number | undefined; /** In bytes a second, 0 while it waits. */ speed: number }
 
 /** Reads "0:09:30" or "1:02:30:00" (one day and more), rounded up. */
 const minutes = (time = '') => Math.ceil(time.split(':').reverse().reduce((sum, n, i) => sum + (Number(n) || 0) * [1 / 60, 1, 60, 1440][i]!, 0));
@@ -52,9 +52,18 @@ export class Sabnzbd {
   }
 
   async queue(): Promise<SabnzbdQueue> {
-    const { queue } = await this.#call<{ queue?: { paused?: boolean; slots?: { nzo_id: string; status: string; mb?: string; mbleft?: string; timeleft?: string }[] } }>({ mode: 'queue' });
+    const { queue } = await this.#call<{ queue?: { paused?: boolean; kbpersec?: string; slots?: { nzo_id: string; status: string; mb?: string; mbleft?: string; timeleft?: string }[] } }>({ mode: 'queue' });
     if (!queue) throw new LibraryError('unreachable', 'SABnzbd sent no queue');
-    return { paused: !!queue.paused, downloads: new Map((queue.slots ?? []).map((s) => [s.nzo_id, { paused: s.status === 'Paused', size: bytes(s.mb), left: bytes(s.mbleft), minutesLeft: minutes(s.timeleft) || undefined }])) };
+    const slots = queue.slots ?? [];
+    // There is one speed for all of SABnzbd, and it also calls the ones that wait "Downloading". It starts at the top.
+    const running = slots.find((s) => s.status === 'Downloading' && Number(s.mbleft) > 0);
+    const speed = Math.round((Number(queue.kbpersec) || 0) * 1024);
+    return {
+      paused: !!queue.paused,
+      downloads: new Map(slots.map((s) => [s.nzo_id, {
+        paused: s.status === 'Paused', size: bytes(s.mb), left: bytes(s.mbleft), minutesLeft: minutes(s.timeleft) || undefined, speed: s === running ? speed : 0,
+      }])),
+    };
   }
 
   async #change(name: 'pause' | 'resume' | 'delete', ids: string[]): Promise<void> {

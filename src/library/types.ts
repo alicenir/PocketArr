@@ -64,6 +64,8 @@ export interface QueueItem {
   left: number;
   /** Unknown while it waits, or when it is almost done. */
   minutesLeft?: number | undefined;
+  /** In bytes a second. Only known from SABnzbd, for the one it is working on. */
+  speed?: number | undefined;
 }
 
 export interface AddOptions {

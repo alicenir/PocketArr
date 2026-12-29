@@ -156,7 +156,7 @@ export async function world(options: { library?: Library; engine?: EngineOptions
 
 /** SABnzbd with one download from Radarr and one of someone's own. */
 export async function fakeSabnzbd() {
-  const state = { paused: false, slots: [{ nzo_id: 'SABnzbd_nzo_dune', status: 'Downloading' } as { nzo_id: string; status: string; mb?: string; mbleft?: string; timeleft?: string }, { nzo_id: 'SABnzbd_nzo_private', status: 'Downloading' }], hostname: true, down: false };
+  const state = { paused: false, kbpersec: '0.00', slots: [{ nzo_id: 'SABnzbd_nzo_dune', status: 'Downloading' } as { nzo_id: string; status: string; mb?: string; mbleft?: string; timeleft?: string }, { nzo_id: 'SABnzbd_nzo_private', status: 'Downloading' }], hostname: true, down: false };
   const server = await serve(({ method, path, body }) => {
     if (state.down) throw new Error('500');
     const q = new URLSearchParams(body);
@@ -172,7 +172,7 @@ export async function fakeSabnzbd() {
       case 'pause': for (const s of mine) s.status = 'Paused'; break;
       case 'resume': for (const s of mine) s.status = 'Downloading'; break;
       case 'delete': if (q.get('del_files') === '1') state.slots = state.slots.filter((s) => !mine.includes(s)); break;
-      default: return { queue: { paused: state.paused, slots: state.slots } };
+      default: return { queue: { paused: state.paused, kbpersec: state.kbpersec, slots: state.slots } };
     }
     return { status: mine.length > 0, nzo_ids: mine.map((s) => s.nzo_id) };
   });

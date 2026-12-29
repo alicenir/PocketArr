@@ -44,6 +44,26 @@ describe('SABnzbd', () => {
     for (const person of [w.admin, dana]) assert.match(await person.press('Refresh'), /88%\n💾 1 GB of 8 GB left\n⏱ 5 min left$/);
   });
 
+  it('shows the speed of the download it is working on', async () => {
+    Object.assign(sab.state.slots[0]!, { mb: '8192.00', mbleft: '1024.00', timeleft: '0:01:23' });
+    Object.assign(sab.state.slots[1]!, { mb: '100.00', mbleft: '100.00', timeleft: '0:02:00' });
+    sab.state.kbpersec = '12697.60';
+    assert.match(await w.admin.send('/queue'), /⏱ 2 min left · 12\.4 MB\/s$/);
+    sab.state.kbpersec = '512.00';
+    assert.match(await w.admin.press('Refresh'), / · 512 kB\/s$/);
+    // Nothing comes in.
+    sab.state.kbpersec = '0.00';
+    assert.match(await w.admin.press('Refresh'), /⏱ 2 min left$/);
+
+    // SABnzbd is busy with another one, and calls both "Downloading".
+    sab.state.kbpersec = '12697.60';
+    sab.state.slots.reverse();
+    assert.match(await w.admin.press('Refresh'), /⏱ 2 min left$/);
+    sab.state.slots[0]!.status = 'Paused';
+    assert.match(await w.admin.press('Refresh'), /12\.4 MB\/s$/);
+    assert.match(await w.admin.press('Pause'), /⏸ Paused$/);
+  });
+
   it('is only for admins and moderators', async () => {
     const dana = await w.join('Dana');
     assert.match(await dana.send('/queue'), /Dune/);

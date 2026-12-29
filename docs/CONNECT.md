@@ -185,7 +185,7 @@ The other app must not have a profile yet. If it does, ask the admin to remove t
 - When your download starts, you get a message that follows its progress. In Discord it appears in the channel where you asked, or privately if the bot can't write there.
 - You get a message when something is ready to watch. Shows are announced season by season.
 - `/requests` shows what you asked for, and lets you cancel what isn't approved yet.
-- `/queue` shows what is downloading. With SABnzbd connected, admins and moderators can also pause, resume or delete a download there.
+- `/queue` shows what is downloading. With SABnzbd connected, it also shows the speed of the download that is running now, and admins and moderators can pause, resume or delete a download there.
 - If someone already asked for a title, press **Tell me when it is ready**.
 
 ## Language

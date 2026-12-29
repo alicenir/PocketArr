@@ -1,7 +1,7 @@
 import type { Sabnzbd, SabnzbdQueue } from '../library/sabnzbd.ts';
 import { percentDone } from '../library/arr.ts';
 import type { Library, QueueItem } from '../library/types.ts';
-import { atLeast, duration, fileSize, isRtl, plain, text, type Context } from './context.ts';
+import { atLeast, downloadSpeed, duration, fileSize, isRtl, plain, text, type Context } from './context.ts';
 import type { Art, Button, Reply, View } from './types.ts';
 
 const SHOWN = 15;
@@ -25,7 +25,7 @@ function live(q: QueueItem, sab: SabnzbdQueue): QueueItem {
   // SABnzbd counts what comes before a download too, so the last one tells when all are done.
   const time = Math.max(...now.map((d) => d?.minutesLeft ?? 0));
   const elsewhere = now.some((d) => !d) ? q.minutesLeft ?? 0 : 0;
-  return { ...q, parts, size, left, percent: percentDone(size, left), minutesLeft: Math.max(time, elsewhere) || undefined };
+  return { ...q, parts, size, left, percent: percentDone(size, left), minutesLeft: Math.max(time, elsewhere) || undefined, speed: now.reduce((sum, d) => sum + (d?.speed ?? 0), 0) };
 }
 
 /** What is downloading, with buttons for admins and moderators when SABnzbd is connected. */
@@ -75,13 +75,13 @@ export class Downloads {
   }
 
   #lines(ctx: Words, q: Download): string {
-    const { say, lang } = ctx;
+    const { say } = ctx;
     const done = Math.floor(q.percent / 10);
     return [
       `${q.kind === 'movie' ? '🎬' : '📺'} ${this.#name(ctx, q)}`,
       `${'🟩'.repeat(done)}${'⬜'.repeat(10 - done)} ${q.percent}%`,
       q.size > 0 && `💾 ${this.#size(ctx, q)}`,
-      q.paused ? `⏸ ${say('paused')}` : q.minutesLeft && `⏱ ${say('timeLeft', { time: duration(q.minutesLeft, lang) })}`,
+      q.paused ? `⏸ ${say('paused')}` : this.#pace(ctx, q) && `⏱ ${this.#pace(ctx, q)}`,
     ].filter(Boolean).join('\n');
   }
 
@@ -96,7 +96,7 @@ export class Downloads {
         poster: q.poster,
         percent: q.percent,
         paused: q.paused,
-        notes: [this.#size(ctx, q), q.paused ? say('paused') : q.minutesLeft && say('timeLeft', { time: duration(q.minutesLeft, lang) })].filter((note) => !!note) as string[],
+        notes: [this.#size(ctx, q), q.paused ? say('paused') : this.#pace(ctx, q)].filter((note) => !!note),
       })),
       instead,
     };
@@ -105,6 +105,11 @@ export class Downloads {
   #size({ say, lang }: Words, q: QueueItem): string {
     if (!q.size) return '';
     return q.left > 0 ? say('sizeLeft', { left: fileSize(q.left, lang), size: fileSize(q.size, lang) }) : fileSize(q.size, lang);
+  }
+
+  /** How long it still takes, and how fast it goes. */
+  #pace({ say, lang }: Words, q: QueueItem): string {
+    return [q.minutesLeft && say('timeLeft', { time: duration(q.minutesLeft, lang) }), q.speed && downloadSpeed(q.speed, lang)].filter(Boolean).join(' · ');
   }
 
   #controls({ say }: Context, q: Download): Button[] {
