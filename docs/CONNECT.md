@@ -57,7 +57,7 @@ You need a Discord server where you have the **Manage Server** permission. Creat
 2. Press **Create App**, enter a name such as `PocketArr`, and press **Create**.
 3. Open **Bot** on the left. Under **Token**, press **Reset Token** and copy it.
    Discord shows it only once. If you lose it, press Reset Token again.
-4. Leave the **Privileged Gateway Intents** on that page off. PocketArr doesn't need them.
+4. Leave the **Privileged Gateway Intents** on that page off. PocketArr only needs one of them, and only if you want [a channel where it answers everything](#a-channel-where-it-answers-everything).
 5. Open **Installation** on the left:
    - Under **Installation Contexts**, keep **Guild Install** on and turn **User Install** off.
    - Under **Install Link**, choose **Discord Provided Link**.
@@ -71,6 +71,17 @@ You need a Discord server where you have the **Manage Server** permission. Creat
    - **You already use the bot in Telegram:** send it `/link` there. In Discord, type `/join` and that code within 15 minutes.
    - **You start with Discord:** type `/join` and the admin code from the setup page.
 10. On the setup page, press **Send a test message**. Alerts come as a private message from the bot, not in a channel.
+
+### A channel where it answers everything
+
+Normally you mention the bot in a channel, or use a command. You can also choose a channel where plain words are enough. Make one just for this, such as `#movies`, because the bot answers every message there.
+
+1. In the [Discord Developer Portal](https://discord.com/developers/applications), pick your bot and open **Bot**.
+2. Under **Privileged Gateway Intents**, turn on **Message Content Intent** and save. With it on, Discord shows PocketArr the messages in every channel it can see. It answers only in the channels you choose, and doesn't keep the others.
+3. Restart PocketArr, or press **Test and save** under **Discord** on the setup page.
+4. In that channel, type `/listen`. Only admins can do this. Type it again to stop.
+
+Messages that mention or answer another person are left alone.
 
 ## HolyArrs instead of Radarr, Sonarr and Seerr
 
@@ -164,7 +175,7 @@ To get alerts, allow direct messages from that server's members in its privacy s
 
 In a private chat you can simply write what you want: *season 2 of Severance in 4K*, or *תוריד לי את הסרט Dune*.
 In a Telegram group, start with `/ask`.
-In a Discord channel, mention the bot first: `@PocketArr five great mafia movies`. Or use `/ask`. The bot can't read messages that don't mention it.
+In a Discord channel, mention the bot first: `@PocketArr five great mafia movies`. Or use `/ask`. In a channel where an admin typed `/listen`, you can simply write.
 
 If a title isn't found in your language, try its English name.
 
@@ -209,7 +220,7 @@ Change it with `/language`.
 | No pause or delete buttons under `/queue` | Only admins and moderators see them, and only for downloads that are in SABnzbd. Once a download is being unpacked, it can no longer be paused |
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |
-| Discord: no answer to a message in a channel | Start with `@` and pick the bot from the list, or use `/ask`. In the channel's settings, the bot also needs **View Channel** and **Send Messages** |
+| Discord: no answer to a message in a channel | Start with `@` and pick the bot from the list, or use `/ask`. To do without, see [A channel where it answers everything](#a-channel-where-it-answers-everything). In the channel's settings, the bot also needs **View Channel** and **Send Messages** |
 | Discord: no alerts | Allow direct messages from server members |
 | Discord: the download progress comes as a private message | In the channel's settings, allow the bot to **View Channel**, **Send Messages** and **Attach Files** |
 | "This code isn't valid" | Codes work once. Ask for a new one |

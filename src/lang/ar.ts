@@ -20,6 +20,7 @@ export const ar: Strings = {
     people: 'للمديرين: تغيير الأدوار أو إزالة شخص',
     qualities: 'للمديرين: الجودات المتاحة للاختيار',
     settings: 'للمديرين: الموافقة والحدود الأسبوعية',
+    listen: 'للمديرين: الرد على كل ما يكتب في هذه القناة',
   },
   optionTitle: 'العنوان المطلوب',
   optionAsk: 'مثلا: الموسم 2 من Severance بجودة 4K',
@@ -41,6 +42,10 @@ export const ar: Strings = {
   help: 'ما يمكنك إرساله لي:\n\n{movie} Dune - البحث عن فيلم\n{series} Severance - البحث عن مسلسل\nأو اكتب ببساطة: الموسم 2 من Severance بجودة 4K\n{requests} - ما طلبته\n{quality} - جودتك الافتراضية\n{queue} - ما يتم تنزيله الآن\n{link} - استخدام الملف نفسه في تطبيق آخر\n{language} - تغيير اللغة',
   helpIdeas: "\n\nتريد أفكارا؟ اكتب مثلا: خمسة أفلام رائعة عن المافيا",
   helpChannel: '\n\nفي القناة، ابدأ بـ @ واسمي، أو استخدم {ask}.',
+  listenOn: 'من الآن أرد على كل ما يكتب في هذه القناة، دون @ أو أمر. للإيقاف، استخدم {listen} هنا مرة أخرى.',
+  listenOff: 'لم أعد أرد على كل ما يكتب في هذه القناة. ابدأ بـ @ واسمي، أو استخدم {ask}.',
+  listenSwitch: 'لا يسمح لي Discord بقراءة هذه القناة بعد.\n\n1. افتح Discord Developer Portal واختر هذا البوت ثم افتح Bot.\n2. تحت Privileged Gateway Intents، فعّل Message Content Intent واحفظ.\n3. أعد تشغيل PocketArr.\n4. استخدم {listen} هنا مرة أخرى.',
+  listenWhere: 'استخدم {listen} في القناة التي تريد أن أرد فيها على كل شيء. في هذه المحادثة الخاصة أفعل ذلك بالفعل.',
   helpMod: '\n\n{pending} - طلبات تنتظر الموافقة',
   helpAdmin: '\n\nللمديرين:\n{invite} Dana - دعوة شخص\n{people} - تغيير الأدوار أو إزالة شخص\n{qualities} - الجودات المتاحة للاختيار\n{settings} - الموافقة والحدود الأسبوعية',
 

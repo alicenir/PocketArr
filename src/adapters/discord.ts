@@ -1,6 +1,6 @@
 import {
-  ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, ContainerBuilder, DiscordAPIError, Events, GatewayIntentBits, InteractionContextType, Locale,
-  MediaGalleryBuilder, MessageFlags, Partials, RESTJSONErrorCodes, RateLimitError, SlashCommandBuilder, StringSelectMenuBuilder, TextDisplayBuilder, escapeMarkdown,
+  ActionRowBuilder, ButtonBuilder, ButtonStyle, Client, ApplicationFlagsBitField, ContainerBuilder, DiscordAPIError, Events, GatewayIntentBits, InteractionContextType, IntentsBitField, Locale,
+  MediaGalleryBuilder, MessageFlags, Options, Partials, RESTJSONErrorCodes, RateLimitError, Routes, SlashCommandBuilder, StringSelectMenuBuilder, TextDisplayBuilder, escapeMarkdown,
   type ChatInputCommandInteraction, type Interaction, type Message, type MessageActionRowComponentBuilder, type MessageComponentInteraction,
 } from 'discord.js';
 import { COMMANDS, type Command, type Engine } from '../core/engine.ts';
@@ -98,6 +98,9 @@ export function toMessage(view: View, picture = view.photo) {
 
 const withFile = (view: View, file: Buffer) => ({ ...toMessage(view, `attachment://${PICTURE}`), files: [{ attachment: file, name: PICTURE }] });
 
+// What we listen to. Without more, Discord shows us only the words in channels that mention the bot.
+const INTENTS = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages];
+
 /** The channel and the message. */
 type Sent = [channel: string, id: string];
 
@@ -108,14 +111,17 @@ export class Discord {
   readonly #log: (message: string) => void;
   /** The pictures we made, by message, because Discord wants them again with every change. */
   readonly #pictures = new Map<string, Buffer>();
+  /** Who was told how to join, so that others can talk in a channel where everything is answered. */
+  readonly #told = new Set<string>();
 
   constructor(engine: Engine, token: string, options: { api?: string; log?: (message: string) => void } = {}) {
     this.#engine = engine;
     this.#token = token;
     this.#log = options.log ?? console.log;
     this.client = new Client({
-      // In channels, Discord shows us only the words of messages that mention the bot. That is all we need.
-      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages],
+      intents: INTENTS,
+      // Other people's messages are none of our business, so don't keep any.
+      makeCache: Options.cacheWithLimits({ ...Options.DefaultMakeCacheSettings, MessageManager: 0 }),
       // Needed to receive the first private message of someone.
       partials: [Partials.Channel],
       rest: {
@@ -213,7 +219,22 @@ export class Discord {
     this.#remember(sent.id, file);
   }
 
+  /** Asking for all words while the switch for it is off would end the connection, so look first. */
+  async #mayReadAll(): Promise<boolean> {
+    try {
+      const { flags = 0 } = await this.client.rest.setToken(this.#token).get(Routes.currentApplication()) as { flags?: number };
+      return new ApplicationFlagsBitField(flags).any(['GatewayMessageContent', 'GatewayMessageContentLimited']);
+    } catch (error) {
+      // Logging in explains a wrong token better.
+      if (error instanceof DiscordAPIError && error.status === 401) return false;
+      throw error;
+    }
+  }
+
   async start(): Promise<void> {
+    const all = await this.#mayReadAll();
+    this.#engine.canListen = all;
+    if (all) this.client.options.intents = new IntentsBitField([...INTENTS, GatewayIntentBits.MessageContent]).freeze();
     const ready = new Promise<Client<true>>((done) => { this.client.once(Events.ClientReady, done); });
     await this.client.login(this.#token);
     const client = await ready;
@@ -270,13 +291,25 @@ export class Discord {
     else await this.#edit(interaction, reply.view);
   }
 
-  /** What someone said to the bot in a channel, by mentioning it or answering it. null when it wasn't for the bot. */
-  #said({ content, mentions }: Message): string | null {
+  /** What someone said to the bot in a channel. null when it wasn't for the bot. */
+  #said(message: Message): string | null {
+    const { content, mentions } = message;
     const me = this.client.user!.id;
     // The bot also has a role with its own name, which is easily picked instead.
     const role = mentions.roles.find((r) => r.tags?.botId === me);
-    if (!mentions.users.has(me) && !role) return null;
+    if (!mentions.users.has(me) && !role) return this.#overheard(message);
     return content.replace(new RegExp(`<@!?${me}>${role ? `|<@&${role.id}>` : ''}`, 'g'), ' ').trim();
+  }
+
+  /** Where everything is for the bot, except what people say to each other. */
+  #overheard({ content, mentions, author, channelId, system }: Message): string | null {
+    if (system || !content.trim() || !this.#engine.listensTo(channelId)) return null;
+    if (mentions.users.size || mentions.roles.size || mentions.everyone || (mentions.repliedUser && mentions.repliedUser.id !== this.client.user!.id)) return null;
+    if (!this.#engine.store.findUser('discord', author.id)) {
+      if (this.#told.has(author.id)) return null;
+      this.#told.add(author.id);
+    }
+    return content.trim();
   }
 
   /** Plain words: in private messages, and in a channel when they are meant for the bot. */

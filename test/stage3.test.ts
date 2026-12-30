@@ -5,6 +5,7 @@ import sharp from 'sharp';
 import { WebSocketServer, type WebSocket } from 'ws';
 import { Discord, slashCommands, toMessage } from '../src/adapters/discord.ts';
 import type { View } from '../src/core/types.ts';
+import { languages } from '../src/lang/index.ts';
 import { Person, serve, world, type Call } from './fakes.ts';
 
 /** As long as real ones, because the library recognises them by that. */
@@ -23,6 +24,8 @@ describe('Discord', () => {
   let noFiles = false;
   let gone = false;
   let slow = false;
+  let flags = 1 << 19;
+  let intents = 0;
   const message = (over: object = {}) => ({ id: '900', channel_id: '50', content: '', author: { id: '1', username: 'PocketArr', discriminator: '0' }, embeds: [], components: [], attachments: [], mentions: [], mention_roles: [], timestamp: '2026-01-01T00:00:00Z', type: 0, flags: 0, ...over });
   const dispatch = (t: string, d: object) => socket.send(JSON.stringify({ op: 0, t, s: ++seq, d }));
   const until = async (find: () => Call | undefined): Promise<Call> => {
@@ -62,12 +65,14 @@ describe('Discord', () => {
       socket = ws;
       ws.send(JSON.stringify({ op: 10, d: { heartbeat_interval: 45000 } }));
       ws.on('message', (raw) => {
-        const { op } = JSON.parse(String(raw));
+        const { op, d } = JSON.parse(String(raw));
+        if (op === 2) intents = d.intents;
         if (op === 1) ws.send(JSON.stringify({ op: 11 }));
         if (op === 2) ws.send(JSON.stringify({ op: 0, t: 'READY', s: 1, d: { v: 10, user: { id: '1', username: 'PocketArr', discriminator: '0', bot: true }, guilds: [], session_id: 's', resume_gateway_url: url, application: { id: '1', flags: 0 } } }));
       });
     });
     api = await serve(({ path, method, body }) => {
+      if (path.endsWith('/applications/@me') || path.endsWith('/applications/%40me')) return { id: '1', flags };
       if (path.endsWith('/gateway/bot')) return { url, shards: 1, session_start_limit: { total: 1000, remaining: 999, reset_after: 0, max_concurrency: 1 } };
       if (path.endsWith('/commands')) return body.map((c: object, i: number) => ({ id: String(i + 1), application_id: '1', version: '1', type: 1, ...c }));
       if (path.endsWith('/users/@me/channels')) return { id: '60', type: 1, recipients: [{ id: body.recipient_id, username: 'x', discriminator: '0' }] };
@@ -236,7 +241,7 @@ describe('Discord', () => {
     const [guild, room, closed] = ['1200000000000000070', '1200000000000000071', '63'];
     const channel = (id: string) => ({ id, type: 0, name: 'movies', position: 0, permission_overwrites: [] });
     const role = (id: string, name: string, tags?: object) => ({ id, name, permissions: '0', position: 0, color: 0, colors: { primary_color: 0 }, hoist: false, managed: !!tags, mentionable: true, flags: 0, ...(tags ? { tags } : {}) });
-    dispatch('GUILD_CREATE', { id: guild, name: 'Home', roles: [role(guild, '@everyone'), role('72', 'PocketArr', { bot_id: '1' }), role('73', 'Friends')], channels: [channel(room), channel(closed)], members: [], threads: [], emojis: [], stickers: [], voice_states: [], presences: [], stage_instances: [], guild_scheduled_events: [], soundboard_sounds: [], features: [], member_count: 2 });
+    dispatch('GUILD_CREATE', { id: guild, name: 'Home', roles: [role(guild, '@everyone'), role('72', 'PocketArr', { bot_id: '1' }), role('73', 'Friends')], channels: [channel(room), channel(closed), channel('1200000000000000072')], members: [], threads: [], emojis: [], stickers: [], voice_states: [], presences: [], stage_instances: [], guild_scheduled_events: [], soundboard_sounds: [], features: [], member_count: 2 });
     const me = { id: '1', username: 'PocketArr', discriminator: '0', bot: true };
     let id = 2000;
     const write = (content: string, over: object = {}, person = '7') => dispatch('MESSAGE_CREATE', message({ id: String(++id), guild_id: guild, channel_id: room, content, author: { id: person, username: 'x', discriminator: '0' }, ...over }));
@@ -256,6 +261,47 @@ describe('Discord', () => {
     assert.match(await next(room, () => write('<@1> Severance', { mentions: [me] }, '99')), /Type \/join/);
     // The bot can't write there.
     assert.match(await next('60', () => write('<@1> Severance', { mentions: [me], channel_id: closed })), /Severance/);
+
+    // A channel where everything is for the bot.
+    w.engine.store.addIdentity('discord', '88', w.engine.store.addUser('Ada', 'admin'), null);
+    const listen = async (person: string) => wordsOf((await interact(person, { type: 2, channel_id: room, channel: { id: room, type: 0 }, guild_id: guild, data: { id: '5', name: 'listen', type: 1, options: [] } })).body);
+    assert.match(await listen('88'), /I answer everything/);
+    assert.match(await next(room, () => write('Severance')), /Severance/);
+    const before = sent(room).length;
+    write('<@88> what do you think of Severance?', { mentions: [{ id: '88', username: 'ada', discriminator: '0' }] });
+    write('Severance', { type: 19, referenced_message: message({ id: '1999', author: { id: '88', username: 'ada', discriminator: '0' } }) });
+    write('Severance', { type: 6 });
+    write('Severance', { channel_id: '1200000000000000072' });
+    assert.match(await next(room, () => write('hello all', {}, '98')), /Type \/join/);
+    write('hello again', {}, '98');
+    assert.match(await next(room, () => write('Severance')), /Severance/);
+    assert.equal(sent(room).length, before + 2);
+    assert.match(await listen('88'), /no longer/);
+    write('Severance');
+    assert.match(await next(room, () => write('<@1> Severance', { mentions: [me] })), /Severance/);
+    assert.equal(sent(room).length, before + 3);
+  });
+
+  it('asks to read everything only when Discord allows it', async () => {
+    const all = 1 << 15;
+    assert.ok(intents & all);
+    assert.equal(w.engine.canListen, true);
+    const own = await world();
+    const mine = socket;
+    flags = 0;
+    const other = new Discord(own.engine, 'token', { api: api.url, log: () => {} });
+    try {
+      await other.start();
+      assert.equal(intents & all, 0);
+      const ada = new Person(own.engine, 'ada', 'discord', { isPrivate: false });
+      own.store.addIdentity('discord', 'ada', own.store.addUser('Ada', 'admin'), null);
+      const dana = await own.join('Dana', '', 'discord');
+      assert.match(await ada.send('/listen'), /turn on Message Content Intent/);
+      assert.equal(own.engine.listensTo(ada.from.chatId), false);
+      assert.match(await ada.send('/listen', { isPrivate: true }), /in the channel where/);
+      assert.equal(await dana.send('/listen', { isPrivate: false }), languages.en!.notAllowed);
+      assert.match(await own.admin.send('/listen'), /What you can send me/);
+    } finally { await other.stop(); await own.close(); socket = mine; flags = 1 << 19; }
   });
 
   it('fits long season lists and long people lists', async () => {

@@ -21,7 +21,7 @@ const PROGRESS_SECONDS = 15;
 
 export type Command =
   | 'start' | 'help' | 'movie' | 'series' | 'ask' | 'requests' | 'quality' | 'queue' | 'link' | 'language'
-  | 'pending' | 'invite' | 'people' | 'qualities' | 'settings';
+  | 'pending' | 'invite' | 'people' | 'qualities' | 'settings' | 'listen';
 
 export const COMMANDS: Record<Command, { role: Role; private?: boolean }> = {
   start: { role: 'user' },
@@ -39,6 +39,7 @@ export const COMMANDS: Record<Command, { role: Role; private?: boolean }> = {
   people: { role: 'admin', private: true },
   qualities: { role: 'admin' },
   settings: { role: 'admin' },
+  listen: { role: 'admin' },
 };
 
 export interface EngineOptions {
@@ -60,6 +61,8 @@ export class Engine {
   readonly progress: Progress;
   /** Makes a link that joins with one tap, for apps that have one. */
   inviteLink: ((code: string) => string) | undefined;
+  /** Whether Discord lets us read what isn't said to the bot. */
+  canListen = false;
   readonly defaultLanguage: string;
   readonly #ai: Ai | undefined;
   readonly #log: (message: string) => void;
@@ -109,6 +112,22 @@ export class Engine {
       const words = why ? say('refusedWhy', why) : say(errorKey(error));
       return from.action ? { notice: words } : text(words);
     }
+  }
+
+  /** Whether everything in this channel is meant for the bot. */
+  listensTo(channel: string): boolean { return this.store.setting<string[]>('listen', []).includes(channel); }
+
+  #listen({ from, say }: Context): Reply {
+    const names = { listen: '/listen', ask: '/ask' };
+    if (from.isPrivate) return text(say('listenWhere', names));
+    const channels = this.store.setting<string[]>('listen', []);
+    if (channels.includes(from.chatId)) {
+      this.store.setSetting('listen', channels.filter((c) => c !== from.chatId));
+      return text(say('listenOff', names));
+    }
+    if (!this.canListen) return text(say('listenSwitch', names));
+    this.store.setSetting('listen', [...channels, from.chatId]);
+    return text(say('listenOn', names));
   }
 
   // Joining
@@ -182,7 +201,7 @@ export class Engine {
   /** Without a slash, "Search Party" or "People" may well be a title. */
   #isCommand({ user }: Context, command: Command, rest: string): boolean {
     if (command === 'movie' || command === 'series') return true;
-    if (command === 'ask' || !atLeast(user, COMMANDS[command].role)) return false;
+    if (command === 'ask' || command === 'listen' || !atLeast(user, COMMANDS[command].role)) return false;
     return command === 'invite' || !rest;
   }
 
@@ -207,6 +226,8 @@ export class Engine {
       case 'people': return this.#people(ctx, []);
       case 'link': return text(say('linkCode', { code: this.store.addCode({ userId: user.id, hours: 0.25 }) }));
       case 'language': return this.#language(ctx, []);
+      // Telegram has a switch of its own for this.
+      case 'listen': return from.platform === 'discord' ? this.#listen(ctx) : text(this.#helpText(ctx));
     }
   }
 

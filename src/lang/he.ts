@@ -20,6 +20,7 @@ export const he: Strings = {
     people: 'למנהלים: שינוי תפקידים או הסרת אדם',
     qualities: 'למנהלים: אילו איכויות אפשר לבחור',
     settings: 'למנהלים: אישורים ומגבלות שבועיות',
+    listen: 'למנהלים: לענות על כל מה שנכתב בערוץ הזה',
   },
   optionTitle: 'השם לחיפוש',
   optionAsk: 'למשל: עונה 2 של Severance באיכות 4K',
@@ -41,6 +42,10 @@ export const he: Strings = {
   help: 'מה אפשר לשלוח לי:\n\n{movie} Dune - חיפוש סרט\n{series} Severance - חיפוש סדרה\nאו פשוט לכתוב: עונה 2 של Severance באיכות 4K\n{requests} - מה ביקשת\n{quality} - איכות ברירת המחדל שלך\n{queue} - מה יורד עכשיו\n{link} - אותו פרופיל באפליקציה נוספת\n{language} - החלפת שפה',
   helpIdeas: "\n\nרוצים רעיונות? אפשר לכתוב למשל: חמישה סרטי מאפיה מעולים",
   helpChannel: '\n\nבערוץ, התחילו ב-@ ובשם שלי, או השתמשו ב-{ask}.',
+  listenOn: 'מעכשיו אני עונה על כל מה שנכתב בערוץ הזה, בלי @ ובלי פקודה. כדי להפסיק, השתמשו כאן שוב ב-{listen}.',
+  listenOff: 'אני כבר לא עונה על כל מה שנכתב בערוץ הזה. התחילו ב-@ ובשם שלי, או השתמשו ב-{ask}.',
+  listenSwitch: 'Discord עדיין לא מאפשר לי לקרוא את הערוץ הזה.\n\n1. פתחו את Discord Developer Portal, בחרו את הבוט הזה ופתחו את Bot.\n2. תחת Privileged Gateway Intents, הפעילו את Message Content Intent ושמרו.\n3. הפעילו מחדש את PocketArr.\n4. השתמשו כאן שוב ב-{listen}.',
+  listenWhere: 'השתמשו ב-{listen} בערוץ שבו אני צריך לענות על הכול. בצ׳אט הפרטי הזה זה כבר עובד.',
   helpMod: '\n\n{pending} - בקשות שמחכות לאישור',
   helpAdmin: '\n\nלמנהלים:\n{invite} Dana - הזמנת אדם חדש\n{people} - שינוי תפקידים או הסרת אדם\n{qualities} - אילו איכויות אפשר לבחור\n{settings} - אישורים ומגבלות שבועיות',
 

@@ -20,6 +20,7 @@ export const es: Strings = {
     people: 'Para administradores: cambiar roles o quitar a alguien',
     qualities: 'Para administradores: qué calidades se pueden elegir',
     settings: 'Para administradores: aprobación y límites semanales',
+    listen: 'Para administradores: responder a todo lo que se escribe en este canal',
   },
   optionTitle: 'El título que buscas',
   optionAsk: 'Por ejemplo: temporada 2 de Severance en 4K',
@@ -41,6 +42,10 @@ export const es: Strings = {
   help: 'Qué puedes enviarme:\n\n{movie} Dune - buscar una película\n{series} Severance - buscar una serie\nO escribe simplemente: temporada 2 de Severance en 4K\n{requests} - lo que has pedido\n{quality} - tu calidad predeterminada\n{queue} - qué se está descargando\n{link} - el mismo perfil en otra aplicación\n{language} - cambiar el idioma',
   helpIdeas: "\n\n¿Quieres ideas? Escribe por ejemplo: cinco grandes películas de mafia",
   helpChannel: '\n\nEn un canal, empieza con @ y mi nombre, o usa {ask}.',
+  listenOn: 'Desde ahora respondo a todo lo que se escribe en este canal, sin @ ni comandos. Para parar, usa {listen} aquí otra vez.',
+  listenOff: 'Ya no respondo a todo en este canal. Empieza con @ y mi nombre, o usa {ask}.',
+  listenSwitch: 'Discord todavía no me deja leer este canal.\n\n1. Abre el Discord Developer Portal, elige este bot y abre Bot.\n2. En Privileged Gateway Intents, activa Message Content Intent y guarda.\n3. Reinicia PocketArr.\n4. Usa {listen} aquí otra vez.',
+  listenWhere: 'Usa {listen} en el canal donde debo responder a todo. En este chat privado ya lo hago.',
   helpMod: '\n\n{pending} - peticiones por aprobar',
   helpAdmin: '\n\nPara administradores:\n{invite} Dana - invitar a alguien\n{people} - cambiar roles o quitar a alguien\n{qualities} - qué calidades se pueden elegir\n{settings} - aprobación y límites semanales',
 

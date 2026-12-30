@@ -21,6 +21,7 @@ export const en = {
     people: 'For admins: change roles or remove someone',
     qualities: 'For admins: which qualities people can pick',
     settings: 'For admins: approval and weekly limits',
+    listen: 'For admins: answer everything written in this channel',
   },
   optionTitle: 'The title to look for',
   optionAsk: 'For example: season 2 of Severance in 4K',
@@ -43,6 +44,10 @@ export const en = {
   help: 'What you can send me:\n\n{movie} Dune - find a movie\n{series} Severance - find a show\nOr just write: season 2 of Severance in 4K\n{requests} - what you asked for\n{quality} - your default quality\n{queue} - what is downloading\n{link} - use the same profile in another app\n{language} - change the language',
   helpIdeas: "\n\nWant ideas? Write for example: five great mafia movies",
   helpChannel: '\n\nIn a channel, start with @ and my name, or use {ask}.',
+  listenOn: 'From now on I answer everything written in this channel, without @ or a command. To stop, use {listen} here again.',
+  listenOff: 'I no longer answer everything in this channel. Start with @ and my name, or use {ask}.',
+  listenSwitch: "Discord doesn't let me read this channel yet.\n\n1. Open the Discord Developer Portal, pick this bot and open Bot.\n2. Under Privileged Gateway Intents, turn on Message Content Intent and save.\n3. Restart PocketArr.\n4. Use {listen} here again.",
+  listenWhere: 'Use {listen} in the channel where I should answer everything. In this private chat I already do.',
   helpMod: '\n\n{pending} - requests waiting for a yes',
   helpAdmin: '\n\nFor admins:\n{invite} Dana - invite someone\n{people} - change roles or remove someone\n{qualities} - which qualities people can pick\n{settings} - approval and weekly limits',
 
