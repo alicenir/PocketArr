@@ -40,6 +40,7 @@ export const he: Strings = {
 
   help: 'מה אפשר לשלוח לי:\n\n{movie} Dune - חיפוש סרט\n{series} Severance - חיפוש סדרה\nאו פשוט לכתוב: עונה 2 של Severance באיכות 4K\n{requests} - מה ביקשת\n{quality} - איכות ברירת המחדל שלך\n{queue} - מה יורד עכשיו\n{link} - אותו פרופיל באפליקציה נוספת\n{language} - החלפת שפה',
   helpIdeas: "\n\nרוצים רעיונות? אפשר לכתוב למשל: חמישה סרטי מאפיה מעולים",
+  helpChannel: '\n\nבערוץ, התחילו ב-@ ובשם שלי, או השתמשו ב-{ask}.',
   helpMod: '\n\n{pending} - בקשות שמחכות לאישור',
   helpAdmin: '\n\nלמנהלים:\n{invite} Dana - הזמנת אדם חדש\n{people} - שינוי תפקידים או הסרת אדם\n{qualities} - אילו איכויות אפשר לבחור\n{settings} - אישורים ומגבלות שבועיות',
 

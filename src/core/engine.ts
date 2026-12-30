@@ -118,7 +118,7 @@ export class Engine {
     const command = words.startsWith('/');
     const needCode = say(from.platform === 'discord' ? 'needJoin' : 'needCode');
     if (from.action) return { notice: needCode };
-    if (!from.isPrivate) return command ? text(say('privateOnly')) : null;
+    if (!from.isPrivate) return from.toBot ? text(needCode) : command ? text(say('privateOnly')) : null;
     const code = words.replace(/^\/?(start|join)(?=\s|$)/i, '').replace(/[\s-]/g, '').toUpperCase();
     if (!CODE.test(code)) return text(needCode);
     return this.#useCode(from, code, say);
@@ -145,14 +145,15 @@ export class Engine {
   // Words
 
   async #text(ctx: Context, words: string): Promise<Reply | null> {
-    if (!words) return null;
+    const toBot = ctx.from.isPrivate || !!ctx.from.toBot;
+    if (!words) return ctx.from.toBot ? text(this.#helpText(ctx)) : null;
     const slash = /^\/(\w+)\s*([\s\S]*)$/.exec(words);
     const [, name = '', rest = ''] = slash ?? /^(\S+)\s*([\s\S]*)$/.exec(words) ?? [];
     const command = name.toLowerCase();
     if (command === 'join' && (slash || CODE.test(rest.trim().toUpperCase()))) return text(ctx.say('alreadyJoined'));
-    if (command in COMMANDS && (slash || (ctx.from.isPrivate && this.#isCommand(ctx, command as Command, rest.trim())))) return this.#command(ctx, command as Command, rest.trim());
-    if (slash) return ctx.from.isPrivate ? text(this.#helpText(ctx)) : null;
-    if (!ctx.from.isPrivate) return null;
+    if (command in COMMANDS && (slash || (toBot && this.#isCommand(ctx, command as Command, rest.trim())))) return this.#command(ctx, command as Command, rest.trim());
+    if (slash) return toBot ? text(this.#helpText(ctx)) : null;
+    if (!toBot) return null;
     if (CODE.test(words) && /\d/.test(words)) return text(ctx.say('alreadyJoined'));
     return this.#plain(ctx, words);
   }
@@ -237,9 +238,9 @@ export class Engine {
     return reply ?? { notice: ctx.say('noMoreIdeas') };
   }
 
-  #helpText({ user, say }: Context): string {
+  #helpText({ from, user, say }: Context): string {
     const names = Object.fromEntries((Object.keys(COMMANDS) as Command[]).map((c) => [c, `/${c}`]));
-    return say('help', names) + (this.#ai ? say('helpIdeas') : '') + (atLeast(user, 'mod') ? say('helpMod', names) : '') + (atLeast(user, 'admin') ? say('helpAdmin', names) : '');
+    return say('help', names) + (this.#ai ? say('helpIdeas') : '') + (from.platform === 'discord' ? say('helpChannel', names) : '') + (atLeast(user, 'mod') ? say('helpMod', names) : '') + (atLeast(user, 'admin') ? say('helpAdmin', names) : '');
   }
 
   /** Checks for new arrivals and started downloads now and then until `stop` is called. */

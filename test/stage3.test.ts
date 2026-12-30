@@ -232,6 +232,32 @@ describe('Discord', () => {
     assert.match(wordsOf(bodyOf(sent)), /^## 📺 Severance \(2022\)/);
   });
 
+  it('answers in a channel when it is mentioned, and only then', async () => {
+    const [guild, room, closed] = ['1200000000000000070', '1200000000000000071', '63'];
+    const channel = (id: string) => ({ id, type: 0, name: 'movies', position: 0, permission_overwrites: [] });
+    const role = (id: string, name: string, tags?: object) => ({ id, name, permissions: '0', position: 0, color: 0, colors: { primary_color: 0 }, hoist: false, managed: !!tags, mentionable: true, flags: 0, ...(tags ? { tags } : {}) });
+    dispatch('GUILD_CREATE', { id: guild, name: 'Home', roles: [role(guild, '@everyone'), role('72', 'PocketArr', { bot_id: '1' }), role('73', 'Friends')], channels: [channel(room), channel(closed)], members: [], threads: [], emojis: [], stickers: [], voice_states: [], presences: [], stage_instances: [], guild_scheduled_events: [], soundboard_sounds: [], features: [], member_count: 2 });
+    const me = { id: '1', username: 'PocketArr', discriminator: '0', bot: true };
+    let id = 2000;
+    const write = (content: string, over: object = {}, person = '7') => dispatch('MESSAGE_CREATE', message({ id: String(++id), guild_id: guild, channel_id: room, content, author: { id: person, username: 'x', discriminator: '0' }, ...over }));
+    const sent = (to: string) => api.calls.filter((c) => c.method === 'POST' && c.path === `/v10/channels/${to}/messages`);
+    const next = async (to: string, act: () => void) => { const before = sent(to).length; act(); return wordsOf(bodyOf(await until(() => sent(to)[before]))); };
+
+    // Ordinary talk. Discord leaves the words out.
+    write('');
+    write('hello <@&73>', { mention_roles: ['73'] });
+    write('@everyone Severance', { mention_everyone: true });
+    assert.match(await next(room, () => write('<@1> Severance', { mentions: [me] })), /^## 📺 Severance \(2022\)/);
+    assert.equal(sent(room).length, 1, 'nothing for the others');
+    assert.match(await next(room, () => write('find me the movie Dune <@!1>', { mentions: [me] })), /Spice/);
+    assert.match(await next(room, () => write('<@&72> Severance', { mention_roles: ['72'] })), /Severance/);
+    assert.match(await next(room, () => write('<@1>', { mentions: [me] })), /start with @ and my name, or use \/ask/);
+    assert.match(await next(room, () => write('<@1> invite Dana', { mentions: [me] })), /private chat/);
+    assert.match(await next(room, () => write('<@1> Severance', { mentions: [me] }, '99')), /Type \/join/);
+    // The bot can't write there.
+    assert.match(await next('60', () => write('<@1> Severance', { mentions: [me], channel_id: closed })), /Severance/);
+  });
+
   it('fits long season lists and long people lists', async () => {
     const p = new Person(w.engine, 'admin');
     await p.send('/series Long');

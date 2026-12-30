@@ -209,6 +209,16 @@ describe('the optional AI', () => {
     assert.equal(w.sonarr.state.series.length, 1);
   });
 
+  it('gives ideas in a channel when it is asked there, and stays out of other talk', async () => {
+    answer = () => said({ ...nothing, intent: 'suggest', heading: 'Sand', ideas: [{ title: 'Dune', year: 2021, kind: 'movie' }] });
+    const dana = await w.join('Dana', '', 'discord');
+    const words = 'recommend me a good movie';
+    assert.equal(await dana.send(words, { isPrivate: false }), '');
+    assert.equal(dana.reply, null);
+    await dana.send(words, { isPrivate: false, toBot: true });
+    assert.deepEqual(dana.labels(), ['🎬 Dune (2021)', '🎲 Other ideas', '✖ Cancel']);
+  });
+
   it('finds other ideas for the same wish, without the ones they have seen', async () => {
     const idea = (title: string, year: number) => ({ title, year, kind: 'movie' });
     answer = () => said({ ...nothing, intent: 'suggest', heading: 'Sand', ideas: [idea('Dune', 2021)] });

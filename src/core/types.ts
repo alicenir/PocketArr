@@ -57,6 +57,8 @@ export interface Incoming {
   chatId: string;
   /** False when others can read the answer. */
   isPrivate: boolean;
+  /** In a group, but clearly said to the bot. */
+  toBot?: boolean;
   name: string;
   /** The language of the person's app, if known. */
   lang?: string | undefined;

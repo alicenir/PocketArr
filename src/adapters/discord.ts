@@ -21,6 +21,7 @@ const KEEP = 50;
 const PICTURE = 'pocketarr.jpg';
 /** What Discord says about a message that can't be reached any more. */
 const GONE: unknown[] = [RESTJSONErrorCodes.UnknownMessage, RESTJSONErrorCodes.UnknownChannel, RESTJSONErrorCodes.MissingAccess];
+const NOT_ALLOWED: unknown[] = [RESTJSONErrorCodes.MissingPermissions, RESTJSONErrorCodes.MissingAccess];
 /** The edge of a card: blue, yellow for what was asked for, green for what can be watched. */
 const EDGE = { none: 0x5865f2, waiting: 0xf0b232, ready: 0x23a55a };
 
@@ -113,7 +114,8 @@ export class Discord {
     this.#token = token;
     this.#log = options.log ?? console.log;
     this.client = new Client({
-      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.DirectMessages],
+      // In channels, Discord shows us only the words of messages that mention the bot. That is all we need.
+      intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages],
       // Needed to receive the first private message of someone.
       partials: [Partials.Channel],
       rest: {
@@ -268,14 +270,34 @@ export class Discord {
     else await this.#edit(interaction, reply.view);
   }
 
-  /** Plain words, in private messages only. */
+  /** What someone said to the bot in a channel, by mentioning it or answering it. null when it wasn't for the bot. */
+  #said({ content, mentions }: Message): string | null {
+    const me = this.client.user!.id;
+    // The bot also has a role with its own name, which is easily picked instead.
+    const role = mentions.roles.find((r) => r.tags?.botId === me);
+    if (!mentions.users.has(me) && !role) return null;
+    return content.replace(new RegExp(`<@!?${me}>${role ? `|<@&${role.id}>` : ''}`, 'g'), ' ').trim();
+  }
+
+  /** Plain words: in private messages, and in a channel when they are meant for the bot. */
   async #message(message: Message): Promise<void> {
-    if (message.author.bot || !message.channel.isDMBased() || !message.channel.isSendable()) return;
-    message.channel.sendTyping().catch(() => {});
+    const { author, channel } = message;
+    if (author.bot || !channel.isSendable()) return;
+    const isPrivate = channel.isDMBased();
+    const words = isPrivate ? message.content : this.#said(message);
+    if (words === null) return;
+    channel.sendTyping().catch(() => {});
     const reply = await this.#engine.handle({
-      platform: 'discord', personId: message.author.id, chatId: message.channelId, isPrivate: true, name: message.author.displayName, text: message.content,
+      platform: 'discord', personId: author.id, chatId: message.channelId, isPrivate, toBot: !isPrivate, name: author.displayName, text: words,
     });
-    const { channel } = message;
-    if (reply) await this.#send(reply.view ?? { text: reply.notice ?? '' }, (card) => channel.send(card));
+    if (!reply) return;
+    const view = reply.view ?? { text: reply.notice ?? '' };
+    try {
+      await this.#send(view, (card) => channel.send(card));
+    } catch (error) {
+      // It can read that channel, but not write there.
+      if (isPrivate || !(error instanceof DiscordAPIError) || !NOT_ALLOWED.includes(error.code)) throw error;
+      await this.#send(view, (card) => author.send(card));
+    }
   }
 }

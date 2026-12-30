@@ -62,7 +62,7 @@ You need a Discord server where you have the **Manage Server** permission. Creat
    - Under **Installation Contexts**, keep **Guild Install** on and turn **User Install** off.
    - Under **Install Link**, choose **Discord Provided Link**.
    - Under **Default Install Settings**, for Guild Install add the scopes `applications.commands` and `bot`.
-   - In the **Permissions** menu that appears, add **Send Messages**, **Embed Links** and **Attach Files**.
+   - In the **Permissions** menu that appears, add **View Channels**, **Send Messages**, **Embed Links** and **Attach Files**.
    - Save the changes.
 6. Copy the **Install Link**, open it in your browser, choose **Add to server**, pick your server and approve.
 7. On the setup page, paste the token under **Discord**. Press **Test and save**.
@@ -156,13 +156,15 @@ You need an **invite code** from the person who runs the server. It works once a
 1. Join the Discord server you were invited to.
 2. Type `/join`, enter your code and press Enter. Only you can see it.
 3. Try it: `/movie Dune` or `/series Severance`.
+4. To ask in your own words, start with `@` and the bot's name, and pick the bot from the list. Or write it a private message.
 
 To get alerts, allow direct messages from that server's members in its privacy settings.
 
 ## In your own words
 
 In a private chat you can simply write what you want: *season 2 of Severance in 4K*, or *תוריד לי את הסרט Dune*.
-In a group or server, start with `/ask`.
+In a Telegram group, start with `/ask`.
+In a Discord channel, mention the bot first: `@PocketArr five great mafia movies`. Or use `/ask`. The bot can't read messages that don't mention it.
 
 If a title isn't found in your language, try its English name.
 
@@ -207,6 +209,7 @@ Change it with `/language`.
 | No pause or delete buttons under `/queue` | Only admins and moderators see them, and only for downloads that are in SABnzbd. Once a download is being unpacked, it can no longer be paused |
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |
+| Discord: no answer to a message in a channel | Start with `@` and pick the bot from the list, or use `/ask`. In the channel's settings, the bot also needs **View Channel** and **Send Messages** |
 | Discord: no alerts | Allow direct messages from server members |
 | Discord: the download progress comes as a private message | In the channel's settings, allow the bot to **View Channel**, **Send Messages** and **Attach Files** |
 | "This code isn't valid" | Codes work once. Ask for a new one |

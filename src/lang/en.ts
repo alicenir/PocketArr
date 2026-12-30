@@ -42,6 +42,7 @@ export const en = {
 
   help: 'What you can send me:\n\n{movie} Dune - find a movie\n{series} Severance - find a show\nOr just write: season 2 of Severance in 4K\n{requests} - what you asked for\n{quality} - your default quality\n{queue} - what is downloading\n{link} - use the same profile in another app\n{language} - change the language',
   helpIdeas: "\n\nWant ideas? Write for example: five great mafia movies",
+  helpChannel: '\n\nIn a channel, start with @ and my name, or use {ask}.',
   helpMod: '\n\n{pending} - requests waiting for a yes',
   helpAdmin: '\n\nFor admins:\n{invite} Dana - invite someone\n{people} - change roles or remove someone\n{qualities} - which qualities people can pick\n{settings} - approval and weekly limits',
 
