@@ -309,13 +309,18 @@ describe('Discord', () => {
     await p.send('/series Long');
     await p.press('Seasons');
     const seasons = partsOf(json(p.view!), 1);
-    assert.ok(seasons.length <= 5 && seasons.every((r) => r.components.length <= 5));
+    assert.ok(seasons.length <= 8 && seasons.every((r) => r.components.length <= 5));
     assert.equal(seasons.flatMap((r) => r.components).length, p.labels().length);
     const many = partsOf(json({ text: 'x', buttons: Array.from({ length: 60 }, (_, i) => [{ label: `P${i}`, action: `p:${i}` }]) }), 1);
     assert.equal(many.flatMap((r: any) => r.components[0].options).length, 60);
   });
 
   it('never lets a title or name format or mention', () => {
+    // A card has room for more rows than an old message had, and longer lists still fit.
+    const sizes = (n: number) => json({ text: 'x', buttons: Array.from({ length: n }, (_, i) => [{ label: `B${i}`, action: `a${i}` }]) }).components[0].components.filter((c: any) => c.type === 1).map((row: any) => row.components.length);
+    assert.deepEqual(sizes(7), [1, 1, 1, 1, 1, 1, 1]);
+    assert.deepEqual([sizes(12).length, sizes(12).reduce((a: number, b: number) => a + b, 0)], [8, 12]);
+    assert.deepEqual(sizes(30), [1, 1]);
     const m = toMessage({ text: '**x** @everyone' });
     assert.equal(wordsOf(json({ text: '**x** @everyone' })), '\\*\\*x\\*\\* @everyone');
     assert.equal(wordsOf(json({ text: '# big' })), '\\# big');

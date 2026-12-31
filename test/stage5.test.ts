@@ -219,14 +219,74 @@ describe('the optional AI', () => {
     assert.deepEqual(dana.labels(), ['🎬 Dune (2021)', '🎲 Other ideas', '✖ Cancel']);
   });
 
+  it('lists ideas by name with their trailers, and goes from one idea to the next', async () => {
+    const idea = (title: string, year: number) => ({ title, year, kind: 'movie' });
+    answer = () => said({ ...nothing, intent: 'suggest', heading: 'Sand', quality: '4K', ideas: [idea('Dune', 2021), idea('Dune', 1984), idea("Ocean's Eleven", 2001)] });
+    await w.admin.send('something with sand');
+    const art = w.admin.view!.art!;
+    assert.ok(art.kind === 'ideas');
+    // Two of the same name get their year. Only one of the three has a trailer.
+    assert.deepEqual(art.instead.buttons!.map((row) => row.map((b) => b.url ?? b.label)), [['Dune (2021)', 'https://www.youtube.com/watch?v=abc'], ['Dune (1984)'], ["Ocean's Eleven"], ['Other ideas', 'Cancel']]);
+    assert.deepEqual(art.items.map((i) => i.story), ['Spice & <sand>.', 'The older one.', 'A heist.']);
+    // Discord keeps a row for each of them.
+    const rows = (view: any) => JSON.parse(JSON.stringify(toMessage(view))).components[0].components.filter((c: any) => c.type === 1).map((row: any) => row.components.map((b: any) => b.label));
+    assert.deepEqual(rows({ ...w.admin.view!, ...art.instead }), [['Dune (2021)', 'Watch Trailer'], ['Dune (1984)'], ["Ocean's Eleven"], ['Other ideas', 'Cancel']]);
+
+    const turns = () => w.admin.labels().filter((label) => /Previous|Next/.test(label));
+    await w.admin.act(art.instead.buttons![0]![0]!.action!);
+    assert.deepEqual(turns(), ['Next ▶']);
+    await w.admin.press('Next');
+    assert.equal(w.admin.view!.title, '🎬 Dune (1984)');
+    assert.deepEqual(turns(), ['◀ Previous', 'Next ▶']);
+    assert.deepEqual(rows({ ...w.admin.view!, title: '', text: '' }), [['Request Movie', 'More Info'], ['Previous', 'Next'], ['Quality: Ultra-HD 2160p', 'Back to the list', 'Cancel']]);
+    await w.admin.press('Next');
+    assert.equal(w.admin.view!.title, "🎬 Ocean's Eleven (2001)");
+    assert.deepEqual(turns(), ['◀ Previous']);
+    await w.admin.press('Previous');
+    assert.equal(w.admin.view!.title, '🎬 Dune (1984)');
+    // Something that is asked for shows that in the list.
+    await w.admin.press('Request');
+    await w.admin.press('Back to the list');
+    const after = w.admin.view!.art!;
+    assert.ok(after.kind === 'ideas');
+    assert.deepEqual(after.items.map((i) => i.state), [undefined, { text: 'On its way', tone: 'waiting' }, undefined]);
+    // A search has no ideas to go through.
+    await w.admin.send('/movie dune');
+    assert.equal(w.admin.view!.title, '🎬 Dune (2021)');
+    assert.deepEqual(turns(), []);
+  });
+
+  it('looks up what a search leaves out of the ideas, and does without it when that fails', async () => {
+    const item = (key: number, title: string) => ({ kind: 'movie' as const, key, title, year: 2000, overview: '', inLibrary: false, available: false, seasons: [], complete: false });
+    const asked: number[] = [];
+    const library = {
+      kinds: () => ['movie'], qualities: async () => [], queue: async () => [],
+      search: async (_: string, term: string) => (term === 'One' ? [item(1, term)] : term === 'Two' ? [item(2, term)] : []),
+      get: async (_: string, key: number) => { asked.push(key); if (key === 2) throw new Error('down'); return { ...item(1, 'One'), runtime: 90, overview: 'A story.', trailer: 'https://trailers.example/1', complete: true }; },
+    };
+    const own = await world({ library: library as any, engine: { ai: new Ai({ vendor: 'claude', apiKey: 'ai-key', model: 'claude-opus-5-6', baseURL: api.url }, () => {}) } });
+    try {
+      answer = () => said({ ...nothing, intent: 'suggest', ideas: [{ title: 'One', year: 2000, kind: 'movie' }, { title: 'Two', year: 2000, kind: 'movie' }] });
+      await own.admin.send('two good films please');
+      const art = own.admin.view!.art!;
+      assert.ok(art.kind === 'ideas');
+      assert.deepEqual(art.items.map((i) => [i.facts, i.story]), [['2000 · 1h 30m', 'A story.'], ['2000', '']]);
+      assert.deepEqual(art.instead.buttons!.slice(0, 2).map((row) => row.map((b) => b.url ?? b.label)), [['One', 'https://trailers.example/1'], ['Two']]);
+      // Opening the first one doesn't ask for it again.
+      asked.length = 0;
+      await own.admin.act(art.instead.buttons![0]![0]!.action!);
+      assert.deepEqual(asked, []);
+    } finally { await own.close(); }
+  });
+
   it('finds other ideas for the same wish, without the ones they have seen', async () => {
     const idea = (title: string, year: number) => ({ title, year, kind: 'movie' });
     answer = () => said({ ...nothing, intent: 'suggest', heading: 'Sand', ideas: [idea('Dune', 2021)] });
     await w.admin.send('something with sand');
     const art = w.admin.view!.art!;
     assert.ok(art.kind === 'ideas');
-    assert.deepEqual([art.heading, art.items.map((i) => [i.title, i.note])], ['Sand', [['Dune', '2021']]]);
-    assert.deepEqual(art.instead.buttons!.flat().map((b) => b.label), ['1', 'Other ideas', 'Cancel']);
+    assert.deepEqual([art.heading, art.items.map((i) => [i.title, i.facts, i.rating, i.story, i.state])], ['Sand', [['Dune', '2021 · Science Fiction, Adventure · 2h 35m', '8.0', 'Spice & <sand>.', undefined]]]);
+    assert.deepEqual(art.instead.buttons!.flat().map((b) => b.label), ['Dune', 'Watch Trailer', 'Other ideas', 'Cancel']);
     const more = w.admin.actionOf('Other ideas');
     // A model may repeat itself anyway.
     answer = () => said({ ...nothing, intent: 'suggest', heading: 'Sand', ideas: [idea('Dune', 2021), idea('Dune', 1984)] });

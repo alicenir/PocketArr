@@ -355,7 +355,7 @@ describe('Telegram', () => {
     assert.match(long, /<blockquote expandable>y+…<\/blockquote>\n\nCast: A &amp; B$/);
   });
 
-  it('draws ideas in one picture with number buttons, also when coming back to them', async () => {
+  it('draws ideas in one picture with a button for each name, also when coming back to them', async () => {
     const real = globalThis.fetch;
     const poster = await sharp({ create: { width: 200, height: 300, channels: 3, background: '#0a0' } }).jpeg().toBuffer();
     globalThis.fetch = (async (url: any, init: any) => (String(url).startsWith('https://posters.example/') ? new Response(new Uint8Array(poster)) : real(url, init))) as typeof fetch;
@@ -368,13 +368,14 @@ describe('Telegram', () => {
       await until(() => sent('sendPhoto').length > photos);
       const first = String(sent('sendPhoto').at(-1)!.body);
       assert.match(first, /pocketarr\.jpg/);
-      assert.match(first, /"text":"1".*"text":"2".*"text":"Cancel"/);
+      assert.match(first, /"text":"One".*"text":"Two".*"text":"Cancel"/);
       const edits = sent('editMessageMedia').length;
       press('go:1', true);
       await until(() => sent('editMessageMedia').length > edits);
       const card = String(sent('editMessageMedia').at(-1)!.body);
       assert.match(card, /pocketarr\.jpg/);
-      assert.match(card, /"text":"＋ Request Movie"/);
+      assert.match(card, /"text":"＋ Request Movie".*"text":"◀ Previous"/);
+      assert.doesNotMatch(card, /Next ▶/);
       // The title is in the picture, so it isn't written below it again.
       assert.doesNotMatch(card, /<b>🎬 Two/);
       press('list', true);

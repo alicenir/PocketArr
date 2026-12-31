@@ -81,10 +81,11 @@ class Drawing {
   }
 
   /** Breaks a text into lines that fit. Tries smaller letters before it leaves words out. */
-  async fit(text: string, width: number, most: number, words: Words): Promise<{ lines: Line[]; step: number }> {
+  async fit(text: string, width: number, most: number, words: Words, scales = [1, 0.85, 0.72]): Promise<{ lines: Line[]; step: number }> {
     let lines: Line[] = [];
     let size = words.size;
-    for (const scale of [1, 0.85, 0.72]) {
+    for (const scale of scales) {
+      const smallest = scale === scales.at(-1);
       size = Math.round(words.size * scale);
       const left = text.split(/\s+/).filter(Boolean);
       lines = [];
@@ -98,7 +99,7 @@ class Drawing {
           made = longer;
         }
         const last = lines.length === most - 1 && left.length > 0;
-        if ((last || made.width - made.pad > width) && scale === 0.72) {
+        if ((last || made.width - made.pad > width) && smallest) {
           let short = row;
           do {
             made = await this.line(`${short.trimEnd()}…`, { ...words, size });
@@ -120,29 +121,6 @@ class Drawing {
 
 /** From very light to very dark skin. Some wood and sand looks the same, which does no harm. */
 const isSkin = (r: number, g: number, b: number) => r > 48 && g >= b * 0.95 && r > g * 1.06 && r < g * 2.1 && r < b * 3.2 && r - b > 12 && r - b < 130;
-
-/** Where to cut a strip out of a picture so that the faces stay in it. */
-function bestStrip(pixels: Uint8Array, width: number, whole: number, high: number): number {
-  const rows = Array.from({ length: whole }, (_, y) => {
-    let much = 0;
-    for (let x = 0; x < width - 8; x += 4) {
-      const i = (y * width + x) * 3;
-      if (isSkin(pixels[i]!, pixels[i + 1]!, pixels[i + 2]!)) much += 1;
-      much += Math.min(Math.abs(pixels[i + 1]! - pixels[i + 25]!) / 60, 1);
-    }
-    // Lower down it is more often a hand or a table.
-    return (much / (width / 4)) * Math.max(1 - (y / whole) * 1.5, 0);
-  });
-  let best = { top: 0, score: -1 };
-  for (let top = 0; top <= (whole - high) * 0.5; top += 4) {
-    // What is in the middle of the strip counts most.
-    const score = rows.slice(top, top + high).reduce((sum, v, y) => sum + v * (1 - Math.abs(y / high - 0.5) * 0.9), 0);
-    // Without people, a bit below the top is the safest.
-    const calm = 1 - Math.abs(top / whole - 0.12);
-    if (score + calm > best.score) best = { top, score: score + calm };
-  }
-  return best.top;
-}
 
 interface Place { width: number; height: number; free: number; badge: number; rtl: boolean }
 
@@ -224,7 +202,7 @@ async function putTitle(sharp: typeof import('sharp').default, image: Buffer, ti
 export async function draw(art: Art, load: Load = download): Promise<Buffer | null> {
   const { instead: _, ...shown } = art;
   // A name in other letters is left out, but the rest is still worth showing.
-  if (OTHER_LETTERS.test(JSON.stringify({ ...shown, about: '' }))) return null;
+  if (OTHER_LETTERS.test(JSON.stringify({ ...shown, about: '', ...(shown.kind === 'ideas' ? { items: shown.items.map((item) => ({ ...item, story: '' })) } : {}) }))) return null;
   // Loaded only when needed: a computer it doesn't support still gets the words.
   const { default: sharp } = await import('sharp');
   const open = async (url?: string): Promise<Buffer | null> => {
@@ -243,8 +221,7 @@ export async function draw(art: Art, load: Load = download): Promise<Buffer | nu
   const banner = async (item: Film, width: number, height: number): Promise<{ image: Buffer; free: number } | null> => {
     try {
       if (item.banner) {
-        const whole = await sharp(await load(item.banner), { limitInputPixels: 40_000_000 }).resize(width, Math.round((width * 9) / 16), { fit: 'cover' }).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true });
-        return { image: await sharp(whole.data, { raw: whole.info }).extract({ left: 0, top: bestStrip(whole.data, width, whole.info.height, height), width, height }).png().toBuffer(), free: width };
+        return { image: await sharp(await load(item.banner), { limitInputPixels: 40_000_000 }).resize(width, height, { fit: 'cover' }).removeAlpha().toColourspace('srgb').png().toBuffer(), free: width };
       }
     } catch { /* The poster will do. */ }
     const poster = await open(item.poster);
@@ -311,31 +288,48 @@ export async function draw(art: Art, load: Load = download): Promise<Buffer | nu
   }
 
   if (art.kind === 'ideas') {
-    const gap = 12;
-    const width = WIDTH - 2 * gap;
-    // Telegram makes tall pictures small, so many banners are lower.
-    const height = art.items.length < 4 ? 320 : 244;
-    const banners = await Promise.all(art.items.map((item) => banner(item, width, height)));
-    if (!banners.some(Boolean)) return null;
+    const gap = 10;
+    const pad = 14;
+    const [wide, high] = [160, 240];
+    const posters = await Promise.all(art.items.map((item) => open(item.poster)));
+    if (!posters.some(Boolean)) return null;
     let y = gap;
     if (art.heading) {
       const { lines, step } = await d.fit(art.heading, WIDTH - 4 * gap, 1, { size: 54, bold: true });
       for (const line of lines) { d.putLine(line, 2 * gap, y); y += step; }
       y += 14;
     }
+    const start = gap + pad + wide + 22;
+    const width = WIDTH - start - gap - pad - 6;
     for (const [i, item] of art.items.entries()) {
-      const { image, free } = banners[i] ?? { image: await sharp({ create: { width, height, channels: 3, background: '#2a384a' } }).png().toBuffer(), free: width };
-      const number = await d.line(String(i + 1), { size: 38, bold: true, color: BACK });
-      const note = item.note ? (await d.fit(item.note, width - 120, 1, { size: 30, bold: true })).lines[0]! : null;
-      const badge = 56 + (note ? note.width - note.pad + 26 : 0);
-      const title = await name(item, Math.round(Math.min(width * 0.42, free - 60)), Math.round(height * 0.44));
-      const tile = await sharp(await putTitle(sharp, image, title, { width, height, free, badge: badge + 14, rtl: art.rtl })).ensureAlpha()
-        .composite([{ input: box(width, height, 32, '#fff'), blend: 'dest-in' }]).png().toBuffer();
-      d.put(tile, gap, y, width);
-      d.put(svg(badge, 56, `<rect width="${badge}" height="56" rx="28" fill="#05090d" fill-opacity="0.62"/><circle cx="${art.rtl ? badge - 28 : 28}" cy="28" r="24" fill="${ACCENT}"/>`), gap + 14, y + 14, badge);
-      d.putLine(number, gap + 42 - (number.width - number.pad) / 2, y + 42 - number.height / 2);
-      if (note) d.putLine(note, gap + 14 + 62, y + 42 - note.height / 2);
-      y += height + gap;
+      d.put(box(WIDTH - 2 * gap, high + 2 * pad, 26, '#16222f'), gap, y, WIDTH - 2 * gap);
+      d.put(await small(posters[i]!, wide, high), gap + pad, y + pad, wide);
+      const state = item.state && await d.line(item.state.text, { size: 26, bold: true, color: item.state.tone === 'ready' ? '#0c2b1a' : '#2e2204' });
+      const chip = state ? state.width - state.pad + 32 : 0;
+      const title = await d.fit(item.title, width - (chip ? chip + 16 : 0), 1, { size: 44, bold: true });
+      const rating = item.rating ? await d.line(item.rating, { size: 28, bold: true, color: '#f2c94c' }) : null;
+      const facts = item.facts ? (await d.fit(item.facts, width - (rating ? rating.width + 60 : 0), 1, { size: 28, color: '#9fb0c2' }, [1])).lines[0]! : null;
+      // The story keeps the size of its letters, so that every row reads the same.
+      const story = item.story && !OTHER_LETTERS.test(item.story) ? await d.fit(item.story, width, 4, { size: 30, color: '#d6dfe8' }, [1]) : null;
+      const below = facts || rating ? 40 : 0;
+      const tall = 54 + below + (story ? story.lines.length * story.step + 2 : 0);
+      let at = y + pad + Math.max(0, (high - tall) / 2);
+      if (title.lines[0]) d.putLine(title.lines[0], start, at);
+      if (state) {
+        // At the far end of the title.
+        d.put(box(chip, 42, 21, item.state!.tone === 'ready' ? '#57d38c' : '#f2c94c'), WIDTH - gap - pad - 6 - chip, at + 6, chip);
+        d.putLine(state, gap + pad + 6 + 16, at + 6 + 21 - state.height / 2, true);
+      }
+      at += 54;
+      if (facts) d.putLine(facts, start, at);
+      if (rating) {
+        const x = start + (facts ? facts.width - facts.pad + 16 : 0);
+        d.put(svg(26, 26, '<path fill="#f2c94c" d="M13 1.300l3.575 7.670 8.385 1.040-6.175 5.785 1.560 8.320L13 20.020l-7.345 4.095 1.560-8.320L1.040 10.010l8.385-1.040z"/>'), x, at + 4, 26);
+        d.putLine(rating, x + 33, at);
+      }
+      at += below + (story ? 2 : 0);
+      for (const line of story?.lines ?? []) { d.putLine(line, start, at); at += story!.step; }
+      y += high + 2 * pad + gap;
     }
     return d.finish(y);
   }

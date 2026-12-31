@@ -32,10 +32,19 @@ const headingOf = (item: MediaItem): string => `${item.kind === 'movie' ? '🎬'
 /** They wrote this title, with or without its year. */
 export const isExactly = (item: MediaItem, words: string): boolean => sameTitle(item.title, words) || sameTitle(`${item.title} ${item.year}`, words);
 
-/** A list to pick from, and a card with a poster to choose quality and seasons and add. */
-const LOGO_WAIT = 4000;
-/** More banners would make a picture that Telegram shows very small. */
+const EXTRAS_WAIT = 4000;
+/** More rows would make a picture that Telegram shows very small. */
 const IDEAS_PER_PAGE = 5;
+
+/** Waits for all of it, but not for long. Whatever fails or is late is done without. */
+async function soon(work: Promise<unknown>[]): Promise<void> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<void>((done) => { timer = setTimeout(done, EXTRAS_WAIT); });
+  await Promise.race([Promise.allSettled(work), late]);
+  clearTimeout(timer);
+}
+
+/** A list to pick from, and a card with a poster to choose quality and seasons and add. */
 
 export class Cards {
   readonly #store: Store;
@@ -92,18 +101,24 @@ export class Cards {
       if (failed) throw failed.reason;
       return null;
     }
-    await this.#addLogos([...found.values()]);
-    const session: Session = { items: [...found.values()], index: 0, menu: 'list', quality: null, seasons: null, page: 0, adding: false, list: true, named, ...(wish ? { wish: { ...wish, seen: [...wish.seen, ...[...found.values()].map(titleOf)].slice(-50) } } : {}) };
+    const items = await this.#fill(ctx, [...found.values()]);
+    const session: Session = { items, index: 0, menu: 'list', quality: null, seasons: null, page: 0, adding: false, list: true, named, ...(wish ? { wish: { ...wish, seen: [...wish.seen, ...[...found.values()].map(titleOf)].slice(-50) } } : {}) };
     return { view: this.#listView(ctx, this.#store.addSession(ctx.from.platform, ctx.from.personId, session), session) };
   }
 
   /** Nice to have, so nobody waits long for them. */
   async #addLogos(items: MediaItem[]): Promise<void> {
-    let timer: NodeJS.Timeout | undefined;
-    const late = new Promise<void>((done) => { timer = setTimeout(done, LOGO_WAIT); });
-    const all = Promise.allSettled(items.filter((item) => !item.logo).map(async (item) => { item.logo = await this.#library.logo?.(item); }));
-    await Promise.race([all, late]);
-    clearTimeout(timer);
+    await soon(items.filter((item) => !item.logo).map(async (item) => { item.logo = await this.#library.logo?.(item); }));
+  }
+
+  /** What a search leaves out, such as the trailer and the length. A list is worth more with them, but not worth a long wait. */
+  async #fill({ lang }: Context, items: MediaItem[]): Promise<MediaItem[]> {
+    const fuller: (MediaItem | null)[] = items.map(() => null);
+    await Promise.all([
+      this.#addLogos(items),
+      soon(items.map(async (item, i) => { if (!item.complete) fuller[i] = await this.#library.get(item.kind, item.key, lang); })),
+    ]);
+    return items.map((item, i) => (fuller[i] ? { ...fuller[i], logo: fuller[i].logo ?? item.logo } : item));
   }
 
   /** Their own search, if it is still there. */
@@ -124,15 +139,25 @@ export class Cards {
     if (at < pages - 1) turn.push({ label: say('next'), action: `s:${id}:list:${at + 1}` });
     const leave: Button[] = [...(session.wish ? [{ label: say('moreIdeas'), action: `s:${id}:more` }] : []), { label: say('cancel'), action: `s:${id}:x` }];
     const go = (i: number) => `s:${id}:go:${first + i}`;
-    const note = (item: MediaItem) => [item.year, item.available ? plain(say('inLibraryReady')) : item.inLibrary ? plain(say('statusApproved')) : item.kind === 'series' ? say('series') : ''].filter(Boolean).join(' · ');
+    const facts = (item: MediaItem) => [item.year, item.kind === 'series' && say('series'), item.genres?.slice(0, 2).join(', '), item.runtime && duration(item.runtime, lang, 'narrow')].filter(Boolean).join(' · ');
+    const state = (item: MediaItem) => (item.available ? { text: plain(say('inLibraryReady')), tone: 'ready' as const } : item.inLibrary ? { text: plain(say('statusApproved')), tone: 'waiting' as const } : undefined);
+    // Two films of the same name are told apart by their year.
+    const name = (item: MediaItem) => (shown.some((other) => other !== item && other.title === item.title) ? titleOf(item) : item.title);
     return {
       ...(session.list ? {
         art: {
           kind: 'ideas' as const,
           rtl: isRtl(lang),
           heading: session.wish?.heading ?? '',
-          items: shown.map((item) => ({ title: item.title, note: note(item), poster: item.poster, banner: item.banner, logo: item.logo })),
-          instead: { text: '', buttons: [...rows(shown.map((_, i) => ({ label: String(i + 1), action: go(i) })), 5), ...(turn.length ? [turn] : []), leave.map((b) => ({ ...b, label: plain(b.label) }))] },
+          items: shown.map((item) => ({ title: item.title, facts: facts(item), rating: item.rating ? item.rating.toFixed(1) : '', story: item.overview, state: state(item), poster: item.poster })),
+          instead: {
+            buttons: [
+              // Each title with its trailer beside it.
+              ...shown.map((item, i) => [{ label: name(item), action: go(i) }, ...(item.trailer ? [{ label: plain(say('trailer')), url: item.trailer }] : [])]),
+              ...(turn.length ? [turn] : []),
+              leave.map((b) => ({ ...b, label: plain(b.label) })),
+            ],
+          },
         },
       } : {}),
       text: session.list ? say('ideas') : say('pickOne', { title: session.query ?? '' }),
@@ -368,6 +393,10 @@ export class Cards {
     if (canPickSeasons) choice(act(say('chooseSeasons', { seasons: this.#seasonNames(say, session) }), 'se:0'));
     if (item.inLibrary && atLeast(user, 'mod')) choice(act(say('remove'), 'rm'), { tone: 'danger' });
     const leave = [act(say('cancel'), 'x')];
+    // From one idea straight to the next, without the list in between.
+    const turn: Button[] = [];
+    if (session.list && session.index > 0) turn.push(act(say('previous'), `go:${session.index - 1}`));
+    if (session.list && session.index < session.items.length - 1) turn.push(act(say('next'), `go:${session.index + 1}`));
     if (session.list) leave.unshift(act(say('backToList'), 'list'));
     else if (others) leave.unshift(act(say('moreResults', { n: others }), 'list'));
 
@@ -376,8 +405,9 @@ export class Cards {
     const links: Button[] = item.trailer ? [{ label: say('trailer'), url: item.trailer }] : [];
     const compact = [
       [...main.map((b, i) => (i ? b : { ...b, tone: 'main' as const })), ...links, ...more],
+      turn.map((b) => ({ ...b, label: b.label.replace(/^[◀▶]\s*|\s*[◀▶]$/g, '') })),
       [...narrow, ...leave],
-    ].map((row) => row.map((b): Button => ({ ...b, label: plain(b.label) })));
+    ].filter((row) => row.length).map((row) => row.map((b): Button => ({ ...b, label: plain(b.label) })));
     return {
       compact,
       ...(item.available ? { state: 'ready' as const } : item.inLibrary ? { state: 'waiting' as const } : {}),
@@ -399,7 +429,7 @@ export class Cards {
       details: item.overview,
       about: about.join('\n'),
       photo: item.poster,
-      buttons: [links, [...main, ...more], ...rows(choices, 2), leave].filter((row) => row.length),
+      buttons: [links, [...main, ...more], ...rows(choices, 2), turn, leave].filter((row) => row.length),
     };
   }
 }

@@ -5,7 +5,7 @@ Your media server in your pocket. Ask for movies and shows from Radarr and Sonar
 **Status: first version.** In use with Telegram, Radarr, Sonarr, Seerr and Claude. Discord, SABnzbd, HolyArrs and the AI services other than Claude are tested only against pretend servers so far.
 
 - Pick from a list or go straight to a card with banner, rating, cast and trailer. Choose seasons and quality, and save your own default
-- Optional, with an AI (Claude, OpenAI, Gemini, OpenRouter, Ollama on your own computer, and others): describe a title you forgot, or ask for ideas such as *five great mafia movies* and pick from their posters
+- Optional, with an AI (Claude, OpenAI, Gemini, OpenRouter, Ollama on your own computer, and others): describe a title you forgot, or ask for ideas such as *five great mafia movies* and get each one with its poster, story and trailer
 - A title comes with its wide banner and logo, and ideas and downloads are drawn as pictures too
 - A message when your download starts, which follows the progress by itself
 - See everything that is downloading, with the size and time left. With SABnzbd connected, also the speed, and buttons to pause, resume or delete downloads

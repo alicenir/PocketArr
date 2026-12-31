@@ -11,8 +11,11 @@ import { languages } from '../lang/index.ts';
 import { collage } from './collage.ts';
 import { paint } from './drawing.ts';
 
-const MAX_ROWS = 5;
+/** Rows of buttons in one card. Discord counts everything in a card and stops at 40, so this leaves room. */
+const MAX_ROWS = 8;
 const PER_ROW = 5;
+/** As many buttons as five full rows, which is what Discord allowed before. */
+const MAX_BUTTONS = 25;
 const PER_MENU = 25;
 /** All the words of one message together. */
 const MAX_WORDS = 4000;
@@ -54,10 +57,10 @@ export function slashCommands() {
   });
 }
 
-/** Discord allows five rows of five buttons. Longer lists become menus. */
+/** Buttons in rows, as given where that fits. Longer lists become menus. */
 function components(buttons: Button[][]): ActionRowBuilder<MessageActionRowComponentBuilder>[] {
   const all = buttons.flat();
-  if (all.length > MAX_ROWS * PER_ROW) {
+  if (all.length > MAX_BUTTONS) {
     return rows(all.filter((b) => b.action), PER_MENU).slice(0, MAX_ROWS).map((group, i) =>
       new ActionRowBuilder<MessageActionRowComponentBuilder>().addComponents(
         new StringSelectMenuBuilder().setCustomId(`menu${i}`).setPlaceholder(cut(`${group[0]!.label} … ${group.at(-1)!.label}`, 150))

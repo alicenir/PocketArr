@@ -36,36 +36,38 @@ describe('the drawings', () => {
   it('survive very long titles, odd signs and missing posters', async () => {
     assert.ok(await draw(title('Pneumonoultramicroscopicsilicovolcanoconiosis'.repeat(4)), poster));
     assert.ok(await draw(title('A <b> & "very" long title '.repeat(20)), poster));
-    const items = Array.from({ length: 10 }, (_, i) => ({ title: `Film ${i}`, note: '', poster: i ? 'p' : undefined }));
+    const items = Array.from({ length: 10 }, (_, i) => ({ title: `Film ${i} `.repeat(i * 3 + 1), facts: '<b> & "2000"', rating: '', story: '', poster: i ? 'p' : undefined }));
     assert.ok(await draw({ kind: 'ideas', rtl: false, instead, heading: '', items }, poster));
     const nothing = async () => { throw new Error('404'); };
     assert.equal(await draw(title('X'), nothing), null);
     assert.equal(await draw({ kind: 'ideas', rtl: false, instead, heading: '', items }, nothing), null);
   });
 
-  it('show the banner of each idea, and the poster when there is none', async () => {
+  it('show each idea with its poster, and no taller than Telegram shows well', async () => {
     const asked: string[] = [];
     const load = async (url: string) => { asked.push(url); if (url === 'broken') throw new Error('404'); return poster(); };
-    const items = [{ title: 'A', note: '1999', poster: 'a', banner: 'wide' }, { title: 'B', note: '', poster: 'b', banner: 'broken' }, { title: 'C', note: '', poster: 'c' }];
+    const idea = (more: object = {}) => ({ title: 'A', facts: '1999 · Drama · 2h 5m', rating: '8.1', story: 'A long story about a film. '.repeat(40), poster: 'a', ...more });
+    const items = [idea(), idea({ poster: 'broken', state: { text: 'Ready to watch', tone: 'ready' } }), idea({ poster: undefined, facts: '', rating: '', story: '', state: { text: 'On its way', tone: 'waiting' } })];
     assert.ok(await draw({ kind: 'ideas', rtl: true, instead, heading: 'X', items }, load));
-    assert.deepEqual(asked.sort(), ['b', 'broken', 'c', 'wide']);
-    // Not too tall, because Telegram shrinks tall pictures.
-    const five = Array.from({ length: 5 }, () => items[0]!);
+    assert.deepEqual(asked.sort(), ['a', 'broken']);
+    const five = Array.from({ length: 5 }, () => idea());
     const [width, height] = await size(await draw({ kind: 'ideas', rtl: false, instead, heading: 'X', items: five }, load));
-    assert.ok(height! / width! < 1.4, `${height}`);
+    assert.ok(height! / width! < 1.5, `${height}`);
+    // However long the story is, a row is as high as its poster.
+    assert.deepEqual(await size(await draw({ kind: 'ideas', rtl: false, instead, heading: 'X', items: five.map((item) => ({ ...item, story: 'Short.' })) }, load)), [width, height]);
   });
 
-  it('keep the faces in the strip that is cut out of a banner', async () => {
-    for (const [skin, top] of [['#e0ac86', 60], ['#6b4430', 170]] as const) {
-      const face = await sharp({ create: { width: 200, height: 160, channels: 3, background: skin } }).png().toBuffer();
-      const wide = await sharp({ create: { width: 1280, height: 720, channels: 3, background: '#20304a' } }).composite([{ input: face, left: 540, top }]).png().toBuffer();
-      const made = await draw({ kind: 'ideas', rtl: false, instead, heading: '', items: [1, 2, 3, 4].map(() => ({ title: 'A', note: '', banner: 'wide' })) }, async () => wide);
-      const { data } = await sharp(made!).extract({ left: 500, top: 12, width: 1, height: 244 }).raw().toBuffer({ resolveWithObject: true });
-      let rows = 0;
-      for (let k = 0; k < data.length; k += 3) if (data[k]! > data[k + 2]! + 20) rows++;
-      // The face is 121 rows high at this size, and nothing may be missing or written over it.
-      assert.ok(rows > 114, `${skin} ${rows}`);
-    }
+  it('write the story of an idea beside its poster, on both sides of the world', async () => {
+    const letters = async (story: string, rtl = false) => {
+      const made = await draw({ kind: 'ideas', rtl, instead, heading: '', items: [{ title: 'A', facts: '', rating: '', story, poster: 'p' }] }, poster);
+      const { data } = await sharp(made!).extract({ left: rtl ? 30 : 210, top: 80, width: 760, height: 180 }).greyscale().raw().toBuffer({ resolveWithObject: true });
+      return data.filter((v) => v > 170).length;
+    };
+    const none = await letters('');
+    assert.ok(await letters('Spanning the years 1945 to 1955. '.repeat(10)) > none + 3000);
+    assert.ok(await letters('סיפור ארוך על סרט אחד. '.repeat(10), true) > (await letters('', true)) + 3000);
+    // A story in letters the font doesn't have is left out, and the rest is still drawn.
+    assert.equal(await letters('映画の物語'), none);
   });
 
   it('write the title in the letters of the film, where they can be seen', async () => {
@@ -73,8 +75,8 @@ describe('the drawings', () => {
     const logo = await sharp({ create: { width: 500, height: 100, channels: 4, background: '#00000000' } }).composite([{ input: { create: { width: 400, height: 60, channels: 4, background: '#101010' } }, left: 50, top: 20 }]).png().toBuffer();
     const count = async (item: object, back: string, want: (r: number, g: number, b: number) => boolean) => {
       const asked: string[] = [];
-      const made = await draw({ kind: 'ideas', rtl: false, instead, heading: '', items: [{ title: 'A', note: '', banner: 'wide', logo: 'logo', ...item }] }, async (url) => { asked.push(url); return url === 'logo' ? logo : url === 'wide' ? plain(back) : Promise.reject(new Error('404')); });
-      const { data } = await sharp(made!).extract({ left: 12, top: 12, width: 976, height: 320 }).raw().toBuffer({ resolveWithObject: true });
+      const made = await draw(title('A', { poster: undefined, banner: 'wide', logo: 'logo', ...item }), async (url) => { asked.push(url); return url === 'logo' ? logo : url === 'wide' ? plain(back) : Promise.reject(new Error('404')); });
+      const { data } = await sharp(made!).extract({ left: 0, top: 0, width: 1000, height: 562 }).raw().toBuffer({ resolveWithObject: true });
       let n = 0;
       for (let i = 0; i < data.length; i += 3) if (want(data[i]!, data[i + 1]!, data[i + 2]!)) n++;
       return { n, asked };
