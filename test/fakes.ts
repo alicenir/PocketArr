@@ -64,6 +64,7 @@ export async function fakeRadarr() {
     if (p === '/qualityprofile') return state.profiles;
     if (p === '/rootfolder') return [{ id: 1, path: '/movies' }];
     if (p === '/queue') return { records: state.queued ?? [{ downloadId: 'SABnzbd_nzo_dune', title: 'x', size: 8 * 1024 ** 3, sizeleft: state.left * 1024 ** 3, timeleft: '00:10:00', status: 'downloading', movie: { title: 'Dune', tmdbId: 438631 } }] };
+    if (p.startsWith('/queue/') && method === 'DELETE') { state.queued = (state.queued ?? []).filter((r) => r.id !== Number(p.slice(7))); return {}; }
     // Like the real one, it repeats old numbers until it has looked at the download program.
     if (p === '/command') { if (body.name === 'RefreshMonitoredDownloads') state.refreshing = 2; return { id: 7, status: 'queued' }; }
     if (p === '/command/7') { if (--state.refreshing > 0) return { id: 7, status: 'started' }; state.left = state.programLeft; return { id: 7, status: 'completed' }; }

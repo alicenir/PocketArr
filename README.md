@@ -10,6 +10,7 @@ Your media server in your pocket. Ask for movies and shows from Radarr and Sonar
 - A message when your download starts, which follows the progress by itself
 - See everything that is downloading, with the size and time left. With SABnzbd connected, also the speed, and buttons to pause, resume or delete downloads
 - "Ready to watch" alerts, season by season
+- A message when a download fails or gets stuck, with a button that looks for another version
 - Admin approval, weekly limits, and roles for admins, moderators and members
 - One profile per person across both apps
 - Plain sentences: *season 2 of Severance in 4K*

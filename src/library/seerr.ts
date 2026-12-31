@@ -202,6 +202,8 @@ export class SeerrLibrary implements Library {
     await this.#api.call('DELETE', `/media/${mediaInfo.id}`);
   }
 
+  async retry(kind: Kind, downloadIds: string[]): Promise<void> { await this.#downloads?.retry(kind, downloadIds); }
+
   async queue(fresh = false): Promise<QueueItem[] | null> {
     if (!this.#downloads?.kinds().length) return null;
     // Seerr knows shows by their TMDB id, Sonarr by another one.

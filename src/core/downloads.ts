@@ -81,7 +81,7 @@ export class Downloads {
       `${q.kind === 'movie' ? '🎬' : '📺'} ${this.#name(ctx, q)}`,
       `${'🟩'.repeat(done)}${'⬜'.repeat(10 - done)} ${q.percent}%`,
       q.size > 0 && `💾 ${this.#size(ctx, q)}`,
-      q.paused ? `⏸ ${say('paused')}` : this.#pace(ctx, q) && `⏱ ${this.#pace(ctx, q)}`,
+      q.trouble ? `⚠️ ${this.#trouble(ctx, q)}` : q.paused ? `⏸ ${say('paused')}` : this.#pace(ctx, q) && `⏱ ${this.#pace(ctx, q)}`,
     ].filter(Boolean).join('\n');
   }
 
@@ -96,7 +96,7 @@ export class Downloads {
         poster: q.poster,
         percent: q.percent,
         paused: q.paused,
-        notes: [this.#size(ctx, q), q.paused ? say('paused') : this.#pace(ctx, q)].filter((note) => !!note),
+        notes: [this.#size(ctx, q), this.#trouble(ctx, q) || (q.paused ? say('paused') : this.#pace(ctx, q))].filter((note) => !!note),
       })),
       instead,
     };
@@ -105,6 +105,10 @@ export class Downloads {
   #size({ say, lang }: Words, q: QueueItem): string {
     if (!q.size) return '';
     return q.left > 0 ? say('sizeLeft', { left: fileSize(q.left, lang), size: fileSize(q.size, lang) }) : fileSize(q.size, lang);
+  }
+
+  #trouble({ say }: Words, q: QueueItem): string {
+    return q.trouble ? say(q.trouble.kind === 'failed' ? 'downloadFailed' : 'downloadStuck') : '';
   }
 
   /** How long it still takes, and how fast it goes. */

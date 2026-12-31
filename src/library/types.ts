@@ -66,6 +66,8 @@ export interface QueueItem {
   minutesLeft?: number | undefined;
   /** In bytes a second. Only known from SABnzbd, for the one it is working on. */
   speed?: number | undefined;
+  /** It failed, or it is done and the server can't take it in. `ids` are the downloads this is about, `reason` is the server's own explanation. */
+  trouble?: { kind: 'failed' | 'stuck'; reason: string; ids: string[] } | undefined;
 }
 
 export interface AddOptions {
@@ -92,6 +94,8 @@ export interface Library {
   queue(fresh?: boolean): Promise<QueueItem[] | null>;
   /** Tells the server that downloads are deleted on purpose, if it has to know. Otherwise it may look for others in their place. */
   cancel?(kind: Kind, downloadIds: string[]): Promise<void>;
+  /** Gives up on these downloads, never takes the same releases again, and looks for others. */
+  retry?(kind: Kind, downloadIds: string[]): Promise<void>;
 }
 
 export class LibraryError extends Error {

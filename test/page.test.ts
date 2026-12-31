@@ -242,7 +242,7 @@ it('forgets WhatsApp when an older database is opened', async () => {
   const file = join(mkdtempSync(join(tmpdir(), 'pocketarr-')), 'old.db');
   const old = new Store(file);
   // Back to how it was before.
-  old.db.exec('CREATE TABLE menus (person_id TEXT PRIMARY KEY, actions TEXT NOT NULL, updated INTEGER NOT NULL); CREATE TABLE seen_messages (id TEXT PRIMARY KEY, at INTEGER NOT NULL); ALTER TABLE requests DROP COLUMN source; PRAGMA user_version = 4;');
+  old.db.exec('CREATE TABLE menus (person_id TEXT PRIMARY KEY, actions TEXT NOT NULL, updated INTEGER NOT NULL); CREATE TABLE seen_messages (id TEXT PRIMARY KEY, at INTEGER NOT NULL); ALTER TABLE requests DROP COLUMN source; DROP TABLE troubles; PRAGMA user_version = 4;');
   const both = old.addUser('Both', 'user');
   old.addIdentity('telegram', '1', both, '1');
   const boss = old.addUser('Boss', 'admin');
@@ -259,6 +259,8 @@ it('forgets WhatsApp when an older database is opened', async () => {
   assert.deepEqual(store.identities(both).map((i) => i.platform), ['telegram']);
   assert.equal(store.users().length, 2);
   assert.equal(store.admins(), 0, 'an admin who can no longer write makes room for a new one');
+  // And it gets what newer versions need.
+  assert.deepEqual(store.all('SELECT * FROM troubles'), []);
 });
 
 it('starts with old WhatsApp settings from a stack that was not changed', () => {

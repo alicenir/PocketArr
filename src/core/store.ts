@@ -49,6 +49,10 @@ const MIGRATIONS = [
      '$.WHATSAPP_TEMPLATE', '$.WHATSAPP_TEMPLATE_LANGUAGE') WHERE key = 'config';`,
   // Which server a request belongs to, see Library.source.
   `ALTER TABLE requests ADD COLUMN source TEXT NOT NULL DEFAULT '';`,
+  // Downloads that failed or got stuck: since when, and whether people were told. See Progress.
+  `CREATE TABLE troubles (
+     request_id INTEGER NOT NULL REFERENCES requests(id) ON DELETE CASCADE, download TEXT NOT NULL,
+     since INTEGER NOT NULL, told INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (request_id, download));`,
 ];
 
 export interface Code { role: Role | null; name: string | null; user_id: number | null }

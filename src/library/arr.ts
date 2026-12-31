@@ -39,9 +39,43 @@ interface ArrItem {
   seasons?: ArrSeason[];
   [key: string]: unknown;
 }
-interface ArrQueue {
-  records: { id?: number; downloadId?: string; title?: string; size?: number; sizeleft?: number; timeleft?: string; movie?: ArrItem; series?: ArrItem; seasonNumber?: number }[];
+interface ArrDownload {
+  id?: number;
+  downloadId?: string;
+  title?: string;
+  size?: number;
+  sizeleft?: number;
+  timeleft?: string;
+  movie?: ArrItem;
+  series?: ArrItem;
+  movieId?: number;
+  seriesId?: number;
+  episodeId?: number;
+  seasonNumber?: number;
+  /** What the download program says: downloading, completed, failed, warning and others. */
+  status?: string;
+  /** How taking it into the library goes: ok, warning or error. */
+  trackedDownloadStatus?: string;
+  trackedDownloadState?: string;
+  statusMessages?: { title?: string; messages?: string[] }[];
+  errorMessage?: string;
 }
+interface ArrQueue { records: ArrDownload[] }
+
+/**
+ * A download that doesn't get further by itself. A finished one with a warning waits for someone to look at it,
+ * and so does one the download program warns about. While it still downloads, a warning may mean little.
+ */
+function troubleOf(r: ArrDownload): 'failed' | 'stuck' | undefined {
+  const state = r.trackedDownloadState?.toLowerCase();
+  const status = r.status?.toLowerCase();
+  if (status === 'failed' || state === 'failed' || state === 'failedpending') return 'failed';
+  const warned = ['warning', 'error'].includes(r.trackedDownloadStatus?.toLowerCase() ?? '');
+  return state === 'importblocked' || status === 'warning' || (status === 'completed' && warned) ? 'stuck' : undefined;
+}
+
+const reasonOf = (r: ArrDownload): string =>
+  (r.errorMessage || r.statusMessages?.flatMap((m) => (m.messages?.length ? m.messages : m.title ?? []))[0] || '').slice(0, 300);
 
 const imageOf = (images: ArrImage[] | undefined, type: 'poster' | 'fanart' | 'clearlogo') => images?.find((i) => i.coverType.toLowerCase() === type)?.remoteUrl;
 
@@ -236,6 +270,22 @@ export class Arr {
     }
   }
 
+  /** Takes the download out, puts its release on the blocklist, and searches again for what it was for. */
+  async retry(downloadIds: string[]): Promise<void> {
+    const { records } = await this.#api.get<ArrQueue>('/queue', { page: 1, pageSize: 1000 });
+    for (const downloadId of new Set(downloadIds)) {
+      const rows = records.filter((r) => r.downloadId === downloadId);
+      const [row] = rows;
+      if (!row?.id) continue;
+      // We ask for the new search ourselves, so that it happens whatever the server is set to do after a failure.
+      await this.#api.call('DELETE', `/queue/${row.id}`, { query: { removeFromClient: true, blocklist: true, skipRedownload: true } });
+      const search = this.kind === 'movie' ? row.movieId && { name: 'MoviesSearch', movieIds: [row.movieId] }
+        : rows.length === 1 && row.episodeId ? { name: 'EpisodeSearch', episodeIds: [row.episodeId] }
+        : row.seriesId && row.seasonNumber !== undefined && { name: 'SeasonSearch', seriesId: row.seriesId, seasonNumber: row.seasonNumber };
+      if (search) await this.#api.call('POST', '/command', { body: search });
+    }
+  }
+
   async queue(fresh = false): Promise<QueueItem[]> {
     if (fresh) await this.#refresh();
     const include = this.kind === 'movie' ? 'includeMovie' : 'includeSeries';
@@ -248,6 +298,7 @@ export class Arr {
       const about = first.movie ?? first.series;
       const size = group.reduce((sum, r) => sum + (r.size ?? 0), 0);
       const left = group.reduce((sum, r) => sum + (r.sizeleft ?? 0), 0);
+      const troubled = group.filter((r) => r.downloadId && troubleOf(r));
       return {
         kind: this.kind,
         title: about?.title ?? first.title ?? '?',
@@ -261,6 +312,9 @@ export class Arr {
         size,
         left: Math.max(left, 0),
         minutesLeft: Math.max(...group.map((r) => minutes(r.timeleft))) || undefined,
+        ...(troubled.length
+          ? { trouble: { kind: troubled.some((r) => troubleOf(r) === 'failed') ? 'failed' as const : 'stuck' as const, reason: reasonOf(troubled[0]!), ids: troubled.map((r) => r.downloadId!) } }
+          : {}),
       };
     });
   }
@@ -294,6 +348,7 @@ export class ArrLibrary implements Library {
   add(options: AddOptions): Promise<void> { return this.#for(options.kind).add(options); }
   remove(kind: Kind, key: number): Promise<void> { return this.#for(kind).remove(key); }
   cancel(kind: Kind, downloadIds: string[]): Promise<void> { return this.#for(kind).cancel(downloadIds); }
+  retry(kind: Kind, downloadIds: string[]): Promise<void> { return this.#for(kind).retry(downloadIds); }
   async queue(fresh = false): Promise<QueueItem[] | null> {
     const lists = await Promise.all([this.#movie, this.#series].filter((a) => a !== undefined).map((a) => a.queue(fresh)));
     return lists.length ? lists.flat() : null;

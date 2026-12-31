@@ -197,6 +197,7 @@ The other app must not have a profile yet. If it does, ask the admin to remove t
 
 - When your download starts, you get a message that follows its progress. In Discord it appears in the channel where you asked, or privately if the bot can't write there.
 - You get a message when something is ready to watch. Shows are announced season by season.
+- If your download fails or stays stuck for 10 minutes, you get a message with a **Try another version** button. It removes that download, and Radarr or Sonarr look for a different one. Admins get the message too, with the explanation Radarr or Sonarr give.
 - `/requests` shows what you asked for, and lets you cancel what isn't approved yet.
 - `/queue` shows what is downloading. With SABnzbd connected, it also shows the speed of the download that is running now, and admins and moderators can pause, resume or delete a download there.
 - If someone already asked for a title, press **Tell me when it is ready**.
@@ -218,6 +219,7 @@ Change it with `/language`.
 | Setup page: "HolyArrs doesn't answer other apps yet" | Switch on **Answer Seerr and Overseerr** in HolyArrs, under **Settings → API Keys** |
 | "No movie Library folder has this path" | On the setup page, under **Servers → HolyArrs**, empty **Folder for movies** and **Folder for shows**, then press **Test and save** |
 | No pause or delete buttons under `/queue` | Only admins and moderators see them, and only for downloads that are in SABnzbd. Once a download is being unpacked, it can no longer be paused |
+| Every version of a title gets stuck | The files arrive, but Radarr or Sonarr can't take them in. The message to admins says why. In Radarr or Sonarr, open **Activity → Queue** and hover over the warning icon |
 | Telegram: silent in a group | Use a command that starts with `/`, such as `/movie Dune` |
 | Discord: no commands after `/` | Restart Discord. Then check that `applications.commands` was added, and open the install link again |
 | Discord: no answer to a message in a channel | Start with `@` and pick the bot from the list, or use `/ask`. To do without, see [A channel where it answers everything](#a-channel-where-it-answers-everything). In the channel's settings, the bot also needs **View Channel** and **Send Messages** |
